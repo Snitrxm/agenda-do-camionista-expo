@@ -1,5 +1,5 @@
 /**
- * Folha de serviço: datas De / Até, matrícula e cisterna, pré-visualização
+ * Folha de serviço: datas De / Até, matrícula e reboque, pré-visualização
  * da página 1, contadores e exportação (PDF e CSV/Excel).
  */
 
@@ -31,6 +31,7 @@ export function WorkSheetScreen() {
         error={sheet.error}
         trucks={sheet.trucks}
         trailer={sheet.trailer}
+        company={sheet.company}
         selectedTruckPlate={sheet.selectedTruckPlate}
         onSelectTruck={sheet.setSelectedTruckPlate}
       />

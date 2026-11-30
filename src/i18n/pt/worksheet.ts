@@ -1,12 +1,10 @@
-/** Ecrã Folha de serviço (o PDF e o CSV ficam sempre em português: modelo Agrotir). */
+/** Ecrã Folha de serviço (o PDF e o CSV ficam sempre em português). */
 export const worksheet = {
   from: 'De',
   until: 'Até',
   untilBeforeFrom: '"Até" não pode ser antes de "De".',
   sameDateHint: 'Para um só dia, ponha a mesma data nos dois.',
-  templateName: 'Registo Serviço Ibérico · Agrotir',
   plate: 'Matrícula',
-  trailer: 'Cisterna',
   allPlates: 'Todas',
   previewTitle: 'PRÉ-VISUALIZAÇÃO · PÁGINA 1',
   columnDay: 'DIA',

@@ -61,6 +61,7 @@ const ANDROID_MAP: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> 
   map: 'map-outline',
   'doc.text.image': 'file-image-outline',
   'photo.stack': 'image-multiple-outline',
+  photo: 'image-outline',
   'clock.badge.exclamationmark': 'clock-alert-outline',
   calendar: 'calendar',
   'location.fill': 'navigation',

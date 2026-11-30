@@ -61,7 +61,7 @@ src/
 │   ├── actions/      Criar / editar ação (localização, campos extra)
 │   ├── settings/     Ajustes
 │   ├── drivingHours/ Condução semanal
-│   ├── worksheet/    Folha de serviço (PDF Agrotir, CSV)
+│   ├── worksheet/    Folha de serviço (PDF com os dados da empresa, CSV)
 │   ├── map/          Mapa do dia
 │   └── photo/        Foto em ecrã inteiro
 ├── domain/     Regras de negócio PURAS (sem React) — testadas em tests/
@@ -127,8 +127,9 @@ IDIOMA pode escolher-se Automático / Português / Español.
 - Datas: nomes de dias/meses em `lib/timezone.ts`; `dateLocale()` escolhe o
   locale certo.
 - Textos das permissões do iOS: `locales/pt.json` e `locales/es.json`.
-- **A folha de serviço em PDF/CSV fica sempre em português** (modelo oficial
-  Agrotir).
+- **A folha de serviço em PDF/CSV fica sempre em português**. Os dados da
+  empresa (logótipo, título, rodapés, nome do reboque, nota) configuram-se em
+  Ajustes → Folha de serviço e ficam guardados na conta.
 
 Para acrescentar um idioma: copiar `src/i18n/es/` para `src/i18n/<código>/`,
 traduzir, registar em `src/i18n/index.ts` e em `LANGUAGE_PREFERENCES`

@@ -1,5 +1,5 @@
 /**
- * Folha de serviço (modelo Agrotir "Registo Serviço Ibérico"): período
+ * Folha de serviço: período
  * de … até … (datas escolhidas), linhas da tabela (cada Descarga ligada ao Carregamento por
  * descarregar), contadores e abastecimentos.
  *
@@ -164,8 +164,12 @@ interface DatedAction {
  * TODOS os dias por ordem de hora (a carga pode ter sido noutro dia, semana
  * ou mês, fora do período da folha).
  *
- * Carregamento correspondente: o mais antigo por descarregar do mesmo
- * cliente; se a Descarga não tiver cliente, o mais antigo por descarregar.
+ * Carregamento correspondente: o mais recente por descarregar do mesmo
+ * cliente (sem contar maiúsculas nem espaços); se a Descarga não tiver
+ * cliente, ou nenhum coincidir, o mais recente por descarregar (o que está
+ * na cisterna — cargas antigas sem descarga registada não "roubam" a
+ * descarga). Sem nenhum por descarregar (descarga dividida por dois
+ * sítios), o último descarregado.
  *
  * @returns `loadFor`: id da Descarga → Carregamento;
  *          `unloadedOnDay`: id do Carregamento → id do dia em que foi descarregado.
@@ -180,22 +184,55 @@ function matchUnloadsToLoads(allDays: DayStruct[]) {
   const pending: DatedAction[] = [];
   const loadFor = new Map<string, DayActionStruct>();
   const unloadedOnDay = new Map<string, string>();
+  const unloadedAt = new Map<string, number>();
+  const loads: DatedAction[] = [];
+  // Última carga descarregada: uma 2.ª descarga sem carga por descarregar é da mesma carga.
+  let lastLoad: DayActionStruct | null = null;
 
   for (const item of timeline) {
     if (item.action.action === 'Carregamento') {
       pending.push(item);
+      loads.push(item);
     } else if (item.action.action === 'Descarga') {
-      const client = item.action.cliente;
-      const idx = client ? pending.findIndex((p) => p.action.cliente === client) : pending.length > 0 ? 0 : -1;
+      const client = sameName(item.action.cliente);
+      // A carga mais recente por descarregar do mesmo cliente (sem diferenças de
+      // maiúsculas/espaços); senão a mais recente por descarregar. A mais recente
+      // é a que está na cisterna: cargas antigas sem descarga registada ficam de fora.
+      let idx = client ? lastIndex(pending, (p) => sameName(p.action.cliente ?? p.action.empresaLocal) === client) : -1;
+      if (idx < 0) idx = pending.length - 1;
       if (idx >= 0) {
         const [load] = pending.splice(idx, 1);
         loadFor.set(item.action.id, load.action);
         unloadedOnDay.set(load.action.id, item.dayId);
+        unloadedAt.set(load.action.id, item.time);
+        lastLoad = load.action;
+      } else if (lastLoad) {
+        loadFor.set(item.action.id, lastLoad);
       }
     }
   }
-  return { loadFor, unloadedOnDay };
+  /**
+   * Carga na cisterna em `time`: a última carregada antes, se ainda não foi
+   * descarregada; `null` se a cisterna está vazia (a última já foi descarregada).
+   */
+  const loadInTankAt = (time: number): DayActionStruct | null => {
+    const last = lastIndex(loads, (l) => l.time < time);
+    if (last < 0) return null;
+    const unload = unloadedAt.get(loads[last].action.id);
+    return unload == null || unload >= time ? loads[last].action : null;
+  };
+  return { loadFor, unloadedOnDay, loadInTankAt };
 }
+
+/** Local de carga num dia só de condução com a cisterna vazia (texto do PDF, sempre em português). */
+export const EMPTY_TANK = 'Em vazio';
+
+function lastIndex<T>(list: T[], pred: (x: T) => boolean): number {
+  for (let i = list.length - 1; i >= 0; i--) if (pred(list[i])) return i;
+  return -1;
+}
+
+const sameName = (s?: string | null) => (s ?? '').trim().toLocaleLowerCase('pt');
 
 /**
  * Linhas da folha de serviço para os dias do período (já filtrados).
@@ -205,7 +242,9 @@ function matchUnloadsToLoads(allDays: DayStruct[]) {
  *   Carregamento correspondente (procurado em `allDays`, ver `matchUnloadsToLoads`);
  * - cada **Carregamento** ainda por descarregar no fim do seu dia dá uma
  *   linha nesse dia, com local de descarga "–" e sem quantidade;
- * - um dia sem cargas nem descargas dá uma linha só com o dia e os km.
+ * - um dia sem cargas nem descargas (só condução) dá uma linha com a carga
+ *   que vai na cisterna (cliente e local de carga, descarga "–"), ou
+ *   "Em vazio" se a cisterna está vazia.
  *
  * Km (sempre os do dia, nunca os das ações): com uma linha, os dois km
  * nessa linha; com várias, km iniciais só na 1.ª e km finais só na última.
@@ -213,7 +252,7 @@ function matchUnloadsToLoads(allDays: DayStruct[]) {
  * @param allDays todos os dias do utilizador (histórico para associar cargas)
  */
 export function buildRows(daysFiltered: DayStruct[], tz: string, allDays: DayStruct[] = daysFiltered): WorkSheetRow[] {
-  const { loadFor, unloadedOnDay } = matchUnloadsToLoads(allDays);
+  const { loadFor, unloadedOnDay, loadInTankAt } = matchUnloadsToLoads(allDays);
   const rows: WorkSheetRow[] = [];
 
   for (const day of daysFiltered) {
@@ -260,13 +299,17 @@ export function buildRows(daysFiltered: DayStruct[], tz: string, allDays: DayStr
     const departureKm = dayKm(day.departureKm);
     const arriveKm = dayKm(day.arriveKm);
     if (dayRows.length === 0) {
+      // Dia só de condução: repete a carga que vai na cisterna (por descarregar)
+      // ou "Em vazio", para a linha não ficar em branco.
+      const times = (day.actions ?? []).map((a) => parseISO(a.date)?.getTime()).filter((t): t is number => t != null);
+      const inTank = loadInTankAt(times.length ? Math.min(...times) : dayDate.getTime());
       dayRows.push(
         mk({
-          cliente: null,
+          cliente: inTank ? inTank.cliente ?? inTank.empresaLocal ?? null : null,
           quantidadeText: null,
-          localCarga: null,
+          localCarga: inTank ? localText(inTank) : EMPTY_TANK,
           localDescarga: null,
-          cargaDescargaText: '–',
+          cargaDescargaText: inTank ? `${localText(inTank) ?? '–'} → –` : EMPTY_TANK,
           kmInicial: departureKm,
           kmFinal: arriveKm,
         })
@@ -342,5 +385,13 @@ export function buildFuelingEntries(daysFiltered: DayStruct[], tz: string): Fuel
       out.push({ dayNumber: dayNum, posto: label, km: a.km ?? null, gasoleoL: a.gasoleoL ?? null, adblueL: a.adblueL ?? null });
     }
   }
+  return out;
+}
+
+/** Divide as linhas em folhas de `perPage`; sempre pelo menos uma folha (vazia). */
+export function chunkPages<T>(rows: T[], perPage: number): T[][] {
+  if (rows.length === 0) return [[]];
+  const out: T[][] = [];
+  for (let i = 0; i < rows.length; i += perPage) out.push(rows.slice(i, i + perPage));
   return out;
 }

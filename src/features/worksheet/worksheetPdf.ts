@@ -1,14 +1,17 @@
 /**
- * PDF da folha de serviço "Registo Serviço Ibérico" (modelo Agrotir
- * MOG.AGT.026.00), A4 horizontal, 2 páginas:
- * 1. tabela de serviços (dia, motorista, cliente, carga, descarga, km);
- * 2. abastecimentos, lavagens, manutenções e observações.
+ * PDF da folha de serviço, A4 horizontal, com os dados da empresa do
+ * utilizador (logótipo, título, rodapés, nome do reboque, nota — ver
+ * `companySheet`); sem configuração sai genérica:
+ * 1. tabela de serviços (dia, motorista, cliente, carga, descarga, km),
+ *    em tantas folhas quantas as precisas ({@link SERVICE_ROWS_PER_PAGE} linhas cada);
+ * 2. abastecimentos, lavagens, manutenções e observações (também repetida
+ *    se houver mais de {@link FUEL_ROWS_PER_PAGE} abastecimentos).
  */
 
-import { AGROTIR_LOGO_BASE64 } from '../../assets/agrotirLogo';
 import { formatDecimal, formatInteger } from '../../lib/numbers';
 import { fillRect, htmlDocument, image, line, renderPdf, strokeRect, text } from '../../lib/pdf';
-import { FuelingEntry, sheetCells, WorkSheetRow } from './worksheetModel';
+import { CompanySheet } from './companySheet';
+import { chunkPages, FuelingEntry, sheetCells, WorkSheetRow } from './worksheetModel';
 
 const PAGE_W = 842;
 const PAGE_H = 595;
@@ -27,7 +30,13 @@ export interface WorkSheetPdfContext {
   motorista: string;
   rows: WorkSheetRow[];
   fuelings: FuelingEntry[];
+  company: CompanySheet;
 }
+
+/** Linhas da tabela de serviços que cabem numa folha. */
+export const SERVICE_ROWS_PER_PAGE = 22;
+/** Linhas de abastecimentos que cabem numa folha. */
+export const FUEL_ROWS_PER_PAGE = 10;
 
 type Col = [string, number];
 const sumW = (cols: Col[]) => cols.reduce((a, c) => a + c[1], 0);
@@ -41,11 +50,14 @@ function labelBox(out: string[], label: string, value: string, x: number, y: num
 
 function topHeader(out: string[], showMatricula: boolean, data: WorkSheetPdfContext) {
   const y = 20;
-  out.push(image(`data:image/jpeg;base64,${AGROTIR_LOGO_BASE64}`, margin, y - 4, 44, 44));
+  const c = data.company;
+  // Logótipo da empresa (cabe numa caixa 120×44 sem deformar); sem logótipo, o nome da empresa.
+  if (c.logo) out.push(image(c.logo, margin, y - 4, 120, 44, true));
+  else if (c.companyName) out.push(text(c.companyName, margin, y + 6, 160, 30, { size: 12, weight: 700, lines: 2 }));
 
   const d = new Date();
   const todayStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-  out.push(text('MOG.AGT.026.00 – Registo Serviço Ibérico', PAGE_W - margin - 260, y, 260, 14, { size: 10, align: 'right' }));
+  out.push(text(c.title, PAGE_W - margin - 260, y, 260, 14, { size: 10, align: 'right' }));
   out.push(text(`Data: ${todayStr}`, PAGE_W - margin - 260, y + 14, 260, 14, { size: 10, align: 'right' }));
 
   if (showMatricula) {
@@ -55,17 +67,17 @@ function topHeader(out: string[], showMatricula: boolean, data: WorkSheetPdfCont
     labelBox(out, 'Matrícula:', data.truckPlate ?? '', boxesX, y - 2, boxW, boxH);
     // Período numa caixa larga (de uma coluna à outra): "Período: 15/11/2026 a 16/11/2026".
     labelBox(out, data.periodLabel, data.periodValue, boxesX, y + boxH + 2, boxW * 2 + 40, boxH);
-    labelBox(out, 'Cisterna:', data.trailerPlate ?? '', PAGE_W / 2 + 20, y - 2, boxW, boxH);
-  } else {
-    out.push(text('(*) A compilação é da falha da aplicação "a-trans"', margin + 150, y + 10, 400, 14, { size: 9 }));
+    labelBox(out, `${c.trailerLabel}:`, data.trailerPlate ?? '', PAGE_W / 2 + 20, y - 2, boxW, boxH);
+  } else if (c.note) {
+    out.push(text(`(*) ${c.note}`, margin + 150, y + 10, 400, 14, { size: 9 }));
   }
 }
 
-function footer(out: string[], pageNumber: number) {
+function footer(out: string[], company: CompanySheet, pageNumber: number, pageCount: number) {
   const y = PAGE_H - 28;
-  out.push(text('Elaborado por: Responsável de Qualidade', margin, y, 260, 14, { size: 10 }));
-  out.push(text(`Página ${pageNumber} de 2`, PAGE_W / 2 - 60, y, 120, 14, { size: 10, align: 'center' }));
-  out.push(text('Aprovado por: Gestão de Topo', PAGE_W - margin - 260, y, 260, 14, { size: 10, align: 'right' }));
+  if (company.preparedBy) out.push(text(`Elaborado por: ${company.preparedBy}`, margin, y, 260, 14, { size: 10 }));
+  out.push(text(`Página ${pageNumber} de ${pageCount}`, PAGE_W / 2 - 60, y, 120, 14, { size: 10, align: 'center' }));
+  if (company.approvedBy) out.push(text(`Aprovado por: ${company.approvedBy}`, PAGE_W - margin - 260, y, 260, 14, { size: 10, align: 'right' }));
 }
 
 function tableHeader(out: string[], cols: Col[], originX: number, y: number, height: number) {
@@ -97,7 +109,8 @@ function rowValues(out: string[], cols: Col[], values: string[], originX: number
   });
 }
 
-function page1(data: WorkSheetPdfContext): string {
+/** Uma folha da tabela de serviços com as linhas `rows`. */
+function servicePage(data: WorkSheetPdfContext, rows: WorkSheetRow[], pageNumber: number, pageCount: number): string {
   const out: string[] = [];
   topHeader(out, true, data);
 
@@ -118,14 +131,12 @@ function page1(data: WorkSheetPdfContext): string {
   const originX = margin + (PAGE_W - 2 * margin - tableWidth) / 2;
 
   tableHeader(out, cols, originX, tableTop, headerH);
-  const availableH = PAGE_H - tableTop - headerH - 40;
-  const maxRows = Math.floor(availableH / rowH);
-  const totalRows = Math.max(22, Math.min(data.rows.length, maxRows));
+  const totalRows = SERVICE_ROWS_PER_PAGE;
 
   let y = tableTop + headerH;
   for (let i = 0; i < totalRows; i++) {
     emptyRow(out, cols, originX, y, rowH);
-    const r = data.rows[i];
+    const r = rows[i];
     if (r) {
       const c = sheetCells(r);
       rowValues(
@@ -141,7 +152,7 @@ function page1(data: WorkSheetPdfContext): string {
     y += rowH;
   }
   out.push(strokeRect(originX, tableTop, tableWidth, headerH + totalRows * rowH, 0.8, '#000'));
-  footer(out, 1);
+  footer(out, data.company, pageNumber, pageCount);
   return out.join('');
 }
 
@@ -149,7 +160,8 @@ function sectionTitle(out: string[], title: string, x: number, y: number, width:
   out.push(text(title, x, y, width, 16, { size: 11, weight: 700, align: 'center' }));
 }
 
-function page2(data: WorkSheetPdfContext): string {
+/** Folha de abastecimentos, lavagens, manutenções e observações. */
+function extrasPage(data: WorkSheetPdfContext, fuelings: FuelingEntry[], pageNumber: number, pageCount: number): string {
   const out: string[] = [];
   topHeader(out, false, data);
 
@@ -158,8 +170,10 @@ function page2(data: WorkSheetPdfContext): string {
   const gap = 12;
   const halfW = (usable - gap) / 2;
 
-  sectionTitle(out, '(*) Abastecimentos', margin, topY, halfW);
-  sectionTitle(out, '(*) Lavagens', margin + halfW + gap, topY, halfW);
+  // "(*)" remete para a nota do topo; sem nota, não aparece.
+  const mark = data.company.note ? '(*) ' : '';
+  sectionTitle(out, `${mark}Abastecimentos`, margin, topY, halfW);
+  sectionTitle(out, `${mark}Lavagens`, margin + halfW + gap, topY, halfW);
 
   const fuelCols: Col[] = [
     ['Dia', 30],
@@ -176,10 +190,10 @@ function page2(data: WorkSheetPdfContext): string {
   tableHeader(out, fuelCols, fuelOriginX, tableTopY, headerH);
 
   let fuelY = tableTopY + headerH;
-  const fuelRows = 10;
+  const fuelRows = FUEL_ROWS_PER_PAGE;
   for (let i = 0; i < fuelRows; i++) {
     emptyRow(out, fuelCols, fuelOriginX, fuelY, rowH);
-    const e = data.fuelings[i];
+    const e = fuelings[i];
     if (e) {
       rowValues(
         out,
@@ -241,11 +255,19 @@ function page2(data: WorkSheetPdfContext): string {
   out.push(text('Sugestões/observações:', margin + 6, sugTopY + 4, 300, 14, { size: 10, weight: 600 }));
   out.push(strokeRect(margin, sugTopY, usable, 60, 1, GRAY_LINE));
 
-  footer(out, 2);
+  footer(out, data.company, pageNumber, pageCount);
   return out.join('');
 }
 
 export async function makeWorkSheetPdf(context: WorkSheetPdfContext, fileName: string): Promise<string> {
-  const html = htmlDocument([page1(context), page2(context)], PAGE_W, PAGE_H);
+  // Linhas que não cabem numa folha passam para a seguinte.
+  const serviceChunks = chunkPages(context.rows, SERVICE_ROWS_PER_PAGE);
+  const fuelChunks = chunkPages(context.fuelings, FUEL_ROWS_PER_PAGE);
+  const pageCount = serviceChunks.length + fuelChunks.length;
+  const pages = [
+    ...serviceChunks.map((rows, i) => servicePage(context, rows, i + 1, pageCount)),
+    ...fuelChunks.map((fuel, i) => extrasPage(context, fuel, serviceChunks.length + i + 1, pageCount)),
+  ];
+  const html = htmlDocument(pages, PAGE_W, PAGE_H);
   return renderPdf(html, PAGE_W, PAGE_H, fileName);
 }

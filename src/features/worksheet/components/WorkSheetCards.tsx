@@ -13,6 +13,7 @@ import { openMenu } from '../../../ui/menus';
 import { Divider } from '../../../ui/primitives';
 import { colors, fontSize, shadow, text } from '../../../ui/theme';
 import { DateRange, WorkSheetCounts, WorkSheetRow } from '../worksheetModel';
+import { CompanySheet } from '../companySheet';
 
 const ALL_PLATES = '__all__';
 
@@ -25,6 +26,7 @@ export function PeriodCard({
   error,
   trucks,
   trailer,
+  company,
   selectedTruckPlate,
   onSelectTruck,
 }: {
@@ -35,6 +37,7 @@ export function PeriodCard({
   error: string | null;
   trucks: string[];
   trailer: string | null;
+  company: CompanySheet;
   selectedTruckPlate: string | null;
   onSelectTruck: (plate: string | null) => void;
 }) {
@@ -68,7 +71,7 @@ export function PeriodCard({
         </View>
       )}
       <Divider />
-      <Text style={styles.template}>{t.templateName}</Text>
+      <Text style={styles.template}>{[company.title, company.companyName].filter(Boolean).join(' · ')}</Text>
       <View style={styles.plates}>
         {trucks.length > 1 ? (
           // Várias matrículas no período: escolher uma (ou todas).
@@ -80,7 +83,7 @@ export function PeriodCard({
         ) : (
           <PlateBadge label={t.plate} value={trucks[0] ?? '—'} />
         )}
-        <PlateBadge label={t.trailer} value={trailer ?? '—'} />
+        <PlateBadge label={company.trailerLabel} value={trailer ?? '—'} />
       </View>
     </View>
   );

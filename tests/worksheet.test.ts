@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   buildRows,
+  chunkPages,
   daysInRange,
   fileBaseName,
   missingFinalKmWarnings,
@@ -100,12 +101,29 @@ test('d) Jornada terminada sem km de chegada → "Falta o km final do dia X"', (
   ]);
 });
 
-test('Dia sem cargas nem descargas → 1 linha só com dia e km', () => {
+test('Dia sem cargas nem descargas e sem nada na cisterna → 1 linha "Em vazio" com os km', () => {
   const d = day(at(2026, 11, 22, 6), 48200, 48500, [act('Partida', at(2026, 11, 22, 6)), act('Chegada', at(2026, 11, 22, 18))]);
-  assert.deepEqual(table([d]), [['22', '', '', '', '', '48 200', '48 500']]);
+  assert.deepEqual(table([d]), [['22', '', 'Em vazio', '–', '–', '48 200', '48 500']]);
 });
 
-test('Linhas por ordem de hora; descarga sem cliente usa a carga mais antiga por descarregar', () => {
+test('Dia só a conduzir com carga na cisterna → repete cliente e local de carga, descarga "–"', () => {
+  const d18 = day(at(2026, 11, 18, 6), 48505, 49218, [act('Partida', at(2026, 11, 18, 6)), load(at(2026, 11, 18, 10), 'Lactogal Modivas')]);
+  const d19 = day(at(2026, 11, 19, 6), 49218, 49877, [act('Partida', at(2026, 11, 19, 6)), act('Chegada', at(2026, 11, 19, 18))]);
+  const d20 = day(at(2026, 11, 20, 6), 49877, 50300, [
+    act('Partida', at(2026, 11, 20, 6)),
+    act('Descarga', at(2026, 11, 20, 9), { empresaLocal: 'Inleit', quantidade: 24000, unidade: 'L' }),
+  ]);
+  const d21 = day(at(2026, 11, 21, 6), 50300, 50600, [act('Partida', at(2026, 11, 21, 6)), act('Chegada', at(2026, 11, 21, 18))]);
+  const all = [d18, d19, d20, d21];
+  assert.deepEqual(table(all), [
+    ['18', 'Lactogal', 'Lactogal Modivas', '–', '–', '48 505', '49 218'],
+    ['19', 'Lactogal', 'Lactogal Modivas', '–', '–', '49 218', '49 877'],
+    ['20', 'Lactogal', 'Lactogal Modivas', 'Inleit', '24 000 L', '49 877', '50 300'],
+    ['21', '', 'Em vazio', '–', '–', '50 300', '50 600'],
+  ]);
+});
+
+test('Linhas por ordem de hora; descarga sem cliente usa a carga mais recente por descarregar', () => {
   const d = day(at(2026, 11, 23, 6), 1000, 1500, [
     act('Partida', at(2026, 11, 23, 6)),
     act('Carregamento', at(2026, 11, 23, 7), { cliente: 'Mimosa', empresaLocal: 'Mimosa Porto' }),
@@ -113,11 +131,30 @@ test('Linhas por ordem de hora; descarga sem cliente usa a carga mais antiga por
     act('Descarga', at(2026, 11, 23, 12), { empresaLocal: 'Inleit', quantidade: 10000, unidade: 'kg' }),
   ]);
   assert.deepEqual(table([d]), [
-    ['23', 'Lactogal', 'Lactogal Modivas', '–', '–', '1000', '–'],
-    ['23', 'Mimosa', 'Mimosa Porto', 'Inleit', '10 000 kg', '–', '1500'],
+    ['23', 'Mimosa', 'Mimosa Porto', '–', '–', '1000', '–'],
+    ['23', 'Lactogal', 'Lactogal Modivas', 'Inleit', '10 000 kg', '–', '1500'],
   ]);
 });
 
+test('PDF do Alexandre: carga antiga sem descarga (13/11) não fica com a descarga de 17/11 → usa a de 16/11', () => {
+  const d13 = day(at(2026, 11, 13, 6), 46607, 47099, [act('Partida', at(2026, 11, 13, 6)), act('Carregamento', at(2026, 11, 13, 9), { empresaLocal: 'Mídias' })]);
+  const d16 = day(at(2026, 11, 16, 6), 47099, 47810, [
+    act('Partida', at(2026, 11, 16, 6)),
+    act('Carregamento', at(2026, 11, 16, 10), { cliente: 'Lactogal', empresaLocal: 'Lactogal', local: 'Modivas - Portugal' }),
+  ]);
+  const d17 = day(at(2026, 11, 17, 6), 47810, 48505, [
+    act('Partida', at(2026, 11, 17, 6)),
+    act('Descarga', at(2026, 11, 17, 10), {
+      cliente: 'Leche celta Meruelo',
+      empresaLocal: 'Leche celta Meruelo',
+      local: 'Meruelo - España',
+      quantidade: 24017,
+      unidade: 'L',
+    }),
+  ]);
+  const all = [d13, d16, d17];
+  assert.deepEqual(table([d17], all), [['17', 'Lactogal', 'Lactogal, Modivas', 'Leche celta Meruelo, Meruelo', '24 017 L', '47 810', '48 505']]);
+});
 
 // Exemplo do pedido: dia 15 carga Lactogal em Lactogal Modivas; dia 16 descarga em Inleit (Curtis), 25 000 L.
 function example() {
@@ -163,4 +200,44 @@ test('d) "Até" antes de "De" → erro (o ecrã desativa os botões)', () => {
   assert.equal(rangeError(range([11, 16], [11, 15]), TZ), '"Até" não pode ser antes de "De".');
   // Mesmo dia com horas diferentes não é erro.
   assert.equal(rangeError({ from: new Date(at(2026, 11, 16, 20)), until: new Date(at(2026, 11, 16, 8)) }, TZ), null);
+});
+
+test('PDF: linhas que não cabem numa folha passam para a seguinte (22 por folha)', () => {
+  const rows = Array.from({ length: 50 }, (_, i) => i);
+  assert.deepEqual(chunkPages(rows, 22).map((p) => p.length), [22, 22, 6]);
+  assert.deepEqual(chunkPages(rows.slice(0, 22), 22).map((p) => p.length), [22]);
+  // Sem linhas continua a haver uma folha (em branco).
+  assert.deepEqual(chunkPages([], 22), [[]]);
+});
+
+test('Descarga no dia seguinte com o cliente escrito de outra forma → repete cliente e local de carga', () => {
+  const d16 = day(at(2026, 11, 16, 6), 1000, 1200, [act('Partida', at(2026, 11, 16, 6)), load(at(2026, 11, 16, 15), 'Lactogal Modivas')]);
+  const d17 = day(at(2026, 11, 17, 6), 1200, 1500, [
+    act('Partida', at(2026, 11, 17, 6)),
+    act('Descarga', at(2026, 11, 17, 9), { cliente: ' lactogal', empresaLocal: 'Inleit', quantidade: 25000, unidade: 'L' }),
+  ]);
+  const all = [d16, d17];
+  assert.deepEqual(table([d17], all), [['17', 'Lactogal', 'Lactogal Modivas', 'Inleit', '25 000 L', '1200', '1500']]);
+});
+
+test('Descarga com cliente que não coincide com nenhuma carga → usa a carga por descarregar', () => {
+  const d16 = day(at(2026, 11, 16, 6), 1000, 1200, [act('Partida', at(2026, 11, 16, 6)), load(at(2026, 11, 16, 15), 'Lactogal Modivas')]);
+  const d17 = day(at(2026, 11, 17, 6), 1200, 1500, [
+    act('Partida', at(2026, 11, 17, 6)),
+    act('Descarga', at(2026, 11, 17, 9), { cliente: 'Inleit', empresaLocal: 'Inleit', quantidade: 25000, unidade: 'L' }),
+  ]);
+  assert.deepEqual(table([d17], [d16, d17]), [['17', 'Lactogal', 'Lactogal Modivas', 'Inleit', '25 000 L', '1200', '1500']]);
+});
+
+test('Carga descarregada em dois sítios no dia seguinte → as duas linhas repetem cliente e local de carga', () => {
+  const d16 = day(at(2026, 11, 16, 6), 1000, 1200, [act('Partida', at(2026, 11, 16, 6)), load(at(2026, 11, 16, 15), 'Lactogal Modivas')]);
+  const d17 = day(at(2026, 11, 17, 6), 1200, 1500, [
+    act('Partida', at(2026, 11, 17, 6)),
+    act('Descarga', at(2026, 11, 17, 9), { empresaLocal: 'Inleit', quantidade: 15000, unidade: 'L' }),
+    act('Descarga', at(2026, 11, 17, 12), { empresaLocal: 'Queijaria', quantidade: 10000, unidade: 'L' }),
+  ]);
+  assert.deepEqual(table([d17], [d16, d17]), [
+    ['17', 'Lactogal', 'Lactogal Modivas', 'Inleit', '15 000 L', '1200', '–'],
+    ['17', 'Lactogal', 'Lactogal Modivas', 'Queijaria', '10 000 L', '–', '1500'],
+  ]);
 });

@@ -3,7 +3,7 @@
  *
  * Cada função devolve um pedaço de HTML posicionado com `position:absolute`,
  * o que permite reproduzir ao milímetro os modelos em papel (folha de
- * serviço Agrotir, resumo do dia). `htmlDocument` junta as páginas e
+ * serviço, resumo do dia). `htmlDocument` junta as páginas e
  * `renderPdf` gera o ficheiro com expo-print.
  *
  * @module lib/pdf
@@ -64,9 +64,10 @@ export function fillRect(x: number, y: number, w: number, h: number, color: stri
   return `<div class="l" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${color}"></div>`;
 }
 
-/** Imagem (URL ou data URI). */
-export function image(src: string, x: number, y: number, w: number, h: number): string {
-  return `<img class="l" src="${src}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px" />`;
+/** Imagem (URL ou data URI). `contain`: cabe na caixa sem deformar (alinhada à esquerda). */
+export function image(src: string, x: number, y: number, w: number, h: number, contain = false): string {
+  const fit = contain ? ';object-fit:contain;object-position:left center' : '';
+  return `<img class="l" src="${esc(src)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px${fit}" />`;
 }
 
 /** Junta as páginas num documento HTML com o tamanho de página indicado. */

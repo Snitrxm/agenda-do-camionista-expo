@@ -1,5 +1,6 @@
 /**
- * Ajustes: perfil, fuso horário, matrículas por omissão, backup, versão e sair.
+ * Ajustes: perfil, fuso horário, matrículas por omissão, folha de serviço da
+ * empresa, backup, versão e sair.
  */
 
 import Constants from 'expo-constants';
@@ -17,6 +18,7 @@ import { ToolbarButton } from '../../ui/menus';
 import { Card, Divider, SectionHeader, SectionLabel } from '../../ui/primitives';
 import { Segmented } from '../../ui/Segmented';
 import { colors, fontSize, text } from '../../ui/theme';
+import { CompanySheetCard } from './CompanySheetCard';
 import { LanguageCard } from './LanguageCard';
 import { useSettingsForm } from './useSettingsForm';
 
@@ -101,6 +103,13 @@ export function SettingsScreen() {
           </View>
         </View>
       </Card>
+
+      <CompanySheetCard
+        company={settings.company}
+        onChange={settings.setCompanyField}
+        onChooseLogo={settings.chooseLogo}
+        onRemoveLogo={settings.removeLogo}
+      />
 
       <Card style={styles.gap12}>
         <SectionHeader icon="icloud.and.arrow.up.fill" title={t.backupTitle} />

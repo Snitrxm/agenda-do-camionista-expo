@@ -1,16 +1,18 @@
 /**
- * Estado da Folha de serviço (datas De / Até, matrícula) e exportação para
+ * Estado da Folha de serviço (datas De / Até, matrícula, dados da empresa) e exportação para
  * PDF / CSV com partilha. Com "Até" antes de "De" há erro e não exporta.
  *
  * Trabalha sobre um instantâneo dos dias tirado quando o ecrã abre.
  */
 
 import * as Sharing from 'expo-sharing';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { fetchSettings } from '../../../api/settings';
 import { strings } from '../../../i18n';
 import { getCurrentUser } from '../../../stores/authStore';
 import { useDaysStore } from '../../../stores/daysStore';
 import { timeZoneId, useSettingsStore } from '../../../stores/settingsStore';
+import { CompanySheet, companySheetFrom } from '../companySheet';
 import { makeCsv, writeCsvFile } from '../worksheetCsv';
 import {
   buildFuelingEntries,
@@ -35,6 +37,15 @@ export function useWorkSheet() {
   const tz = timeZoneId(useSettingsStore((s) => s.timeZone));
   const [range, setRange] = useState<DateRange>(() => defaultRange(new Date(), tz));
   const [selectedTruckPlate, setSelectedTruckPlate] = useState<string | null>(null);
+  // Dados da empresa (Ajustes → Folha de serviço); genérica até chegarem ou se falhar.
+  const [company, setCompany] = useState<CompanySheet>(() => companySheetFrom(null));
+  useEffect(() => {
+    const userId = getCurrentUser()?.id;
+    if (!userId) return;
+    fetchSettings(userId)
+      .then((r) => setCompany(companySheetFrom(r)))
+      .catch((e) => console.log(e));
+  }, []);
   const [lastSyncLabel] = useState(() => {
     const d = new Date();
     return strings().worksheet.todayAt(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
@@ -63,6 +74,7 @@ export function useWorkSheet() {
           motorista: getCurrentUser()?.name ?? '—',
           rows: buildRows(filtered, tz, days),
           fuelings: buildFuelingEntries(filtered, tz),
+          company,
         },
         `${fileBaseName(truckPlate, range, tz)}.pdf`
       );
@@ -91,6 +103,7 @@ export function useWorkSheet() {
     title: rangeTitle(range, tz),
     trucks,
     trailer,
+    company,
     selectedTruckPlate,
     setSelectedTruckPlate,
     rows,

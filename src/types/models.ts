@@ -61,6 +61,15 @@ export interface SettingsStruct {
   userId: string;
   defaultTruckPlate?: string | null;
   defaultTrailerPlate?: string | null;
+  /** Folha de serviço: dados da empresa do utilizador (ver features/worksheet/companySheet). */
+  companyName?: string | null;
+  /** logótipo como data URL ("data:image/png;base64,…") */
+  companyLogo?: string | null;
+  sheetTitle?: string | null;
+  sheetPreparedBy?: string | null;
+  sheetApprovedBy?: string | null;
+  sheetTrailerLabel?: string | null;
+  sheetNote?: string | null;
   createdAt: string;
   updatedAt: string;
 }
