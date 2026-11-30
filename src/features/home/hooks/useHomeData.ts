@@ -5,7 +5,14 @@
  */
 
 import { useEffect, useMemo } from 'react';
-import { buildCompensations, ongoingDailyRestPast24h, ongoingWeeklyRest, visibleCompensations } from '../../../domain/restTracking';
+import { weeklyRestHours } from '../../../domain/actionTypes';
+import {
+  buildCompensations,
+  compensationForNextWeeklyRest,
+  ongoingDailyRestPast24h,
+  ongoingWeeklyRest,
+  visibleCompensations,
+} from '../../../domain/restTracking';
 import { buildWarnings, findDayInProgress, searchDays } from '../../../domain/week';
 import { useNow } from '../../../hooks/useNow';
 import { useCompensationStore } from '../../../stores/compensationStore';
@@ -40,6 +47,13 @@ export function useHomeData() {
     [days, tz, manualCompletions, nowMs]
   );
 
+  // Semanal de 45h em curso com compensação pendente → 45h + compensação.
+  const weeklyRestCompensation = useMemo(
+    () =>
+      weeklyRest && weeklyRestHours(weeklyRest.action.action) === 45 ? compensationForNextWeeklyRest(compensations, weeklyRest.start) : null,
+    [weeklyRest, compensations]
+  );
+
   return {
     days,
     filteredDays,
@@ -51,6 +65,7 @@ export function useHomeData() {
     warnings: buildWarnings(days, weekCounters, tz, compensations, nowMs),
     dayInProgress: findDayInProgress(days, tz),
     weeklyRest,
+    weeklyRestCompensation,
     dailyRestPast24h,
     compensations,
     now,

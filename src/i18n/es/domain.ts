@@ -14,6 +14,7 @@ export const domain: typeof pt = {
     regularWeeklyRestNextText: 'Los dos últimos descansos semanales fueron reducidos.',
     compensationPendingTitle: (hours: string, deadline: string) => `Compensación pendiente: ${hours} · hasta ${deadline}`,
     compensationPendingText: 'Descanso semanal reducido: añada estas horas a un descanso de 9h o más antes del plazo.',
+    weeklyRestWithCompensation: (comp: string, total: string) => `Haga 45h + ${comp} de compensación = ${total}.`,
   },
   restLabel: {
     real: (duration: string) => `Real: ${duration}`,

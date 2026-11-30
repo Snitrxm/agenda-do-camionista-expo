@@ -4,11 +4,21 @@
  *
  * Também aparece num repouso diário (9H/11H) que já passou das 24h
  * (`fromDailyRest`): "Já passou das 24h: vai contar como repouso semanal…".
+ *
+ * Num semanal de 45h com compensação pendente (`compensation`), mostra a
+ * partir de quando pode sair já com a compensação paga (45h + Xh).
  */
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { formatDayTime, formatHoursCompact, formatHoursMinutes, RestPeriod } from '../../../domain/restTracking';
+import {
+  Compensation,
+  formatDayTime,
+  formatHoursCompact,
+  formatHoursMinutes,
+  RestPeriod,
+  weeklyRestWithCompensationMs,
+} from '../../../domain/restTracking';
 import { useStrings } from '../../../hooks/useStrings';
 import { Card } from '../../../ui/primitives';
 import { Icon } from '../../../ui/Icon';
@@ -22,11 +32,13 @@ export function WeeklyRestCard({
   now,
   tz,
   fromDailyRest = false,
+  compensation = null,
 }: {
   rest: RestPeriod;
   now: number;
   tz: string;
   fromDailyRest?: boolean;
+  compensation?: Compensation | null;
 }) {
   const s = useStrings();
   const elapsed = Math.max(0, now - rest.start);
@@ -34,6 +46,7 @@ export function WeeklyRestCard({
   const progress = Math.min(elapsed / (45 * H), 1);
   const at45h = rest.start + 45 * H;
   const local = rest.action.local?.trim();
+  const withCompMs = compensation ? weeklyRestWithCompensationMs(compensation) : null;
 
   return (
     <Card style={styles.card}>
@@ -72,6 +85,20 @@ export function WeeklyRestCard({
             {fromDailyRest ? s.home.past24hPrefix : s.home.leaveNowPrefix}
             <Text style={styles.bold}>{formatHoursCompact(45 * H - elapsed)}</Text>
             {fromDailyRest ? '.' : s.home.leaveNowSuffix(formatDayTime(at45h, tz))}
+          </Text>
+        </View>
+      )}
+
+      {compensation && withCompMs != null && (
+        <View style={[styles.box, { backgroundColor: elapsed >= withCompMs ? colors.restGreenBg : colors.warningBg }]}>
+          <Text style={text(fontSize.subheadline, '600', elapsed >= withCompMs ? colors.restGreen : colors.warningText)}>
+            {elapsed >= withCompMs
+              ? s.home.weeklyRestWithCompensationDone
+              : s.home.compensationLeaveAt(
+                  formatHoursCompact(compensation.amountMs),
+                  formatHoursCompact(withCompMs),
+                  formatDayTime(rest.start + withCompMs, tz)
+                )}
           </Text>
         </View>
       )}

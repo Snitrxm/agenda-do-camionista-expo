@@ -11,8 +11,19 @@
 
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
-import { checkDepartureAfterRest, formatDayMonth, formatHoursCompact, formatHoursMinutes } from '../../domain/restTracking';
+import { weeklyRestHours } from '../../domain/actionTypes';
+import {
+  buildCompensations,
+  checkDepartureAfterRest,
+  compensationForNextWeeklyRest,
+  formatDayMonth,
+  formatDayTime,
+  formatHoursCompact,
+  formatHoursMinutes,
+  weeklyRestWithCompensationMs,
+} from '../../domain/restTracking';
 import { strings } from '../../i18n';
+import { useCompensationStore } from '../../stores/compensationStore';
 import { useDaysStore } from '../../stores/daysStore';
 import { currentTimeZoneId } from '../../stores/settingsStore';
 import { DayActionStruct } from '../../types/models';
@@ -54,4 +65,25 @@ export function alertIfRestWasWeekly(departure: DayActionStruct): void {
     { text: t.fixHours, onPress: askWhichToFix },
     { text: t.confirm, style: 'default' },
   ]);
+}
+
+/**
+ * Ao registar um repouso semanal de 45h com uma compensação pendente:
+ * "Faça 45h + Xh = Yh neste repouso: pode sair a partir de …".
+ */
+export function alertAttachCompensation(rest: DayActionStruct): void {
+  if (weeklyRestHours(rest.action) !== 45) return;
+  const start = Date.parse(rest.date);
+  if (Number.isNaN(start)) return;
+  const tz = currentTimeZoneId();
+  const comps = buildCompensations(useDaysStore.getState().days, tz, useCompensationStore.getState().manualCompletions, start);
+  const c = compensationForNextWeeklyRest(comps, start);
+  if (!c) return;
+  const total = weeklyRestWithCompensationMs(c);
+  const t = strings().actions;
+  Alert.alert(
+    t.attachCompensationTitle,
+    t.attachCompensationText(formatHoursCompact(c.amountMs), formatHoursCompact(total), formatDayTime(start + total, tz)),
+    [{ text: strings().common.ok }]
+  );
 }

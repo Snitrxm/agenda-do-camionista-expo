@@ -45,6 +45,9 @@ export const actions = {
 
   // Repouso diário que afinal foi semanal (ao gravar a Partida)
   restWasWeeklyTitle: (real: string) => `Esteve ${real} em repouso`,
+  attachCompensationTitle: 'Junte a compensação a este repouso',
+  attachCompensationText: (comp: string, total: string, when: string) =>
+    `Tem ${comp} de compensação pendente. Faça 45h + ${comp} = ${total} neste repouso: pode sair a partir de ${when}.`,
   restWasWeeklyReduced: (hours: string, deadline: string) =>
     `Um repouso de 24h ou mais conta como repouso semanal reduzido. A semana recomeça e fica a compensar ${hours} até ${deadline}.`,
   restWasWeeklyNormal: 'Conta como repouso semanal normal. A semana recomeça.',

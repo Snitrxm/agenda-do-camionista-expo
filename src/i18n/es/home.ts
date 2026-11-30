@@ -4,6 +4,7 @@ export const home: typeof pt = {
   noDays: 'No hay días registrados',
   noDaysHint: 'Toque en "Nuevo día" para registrar el primer día.',
   noSearchResults: 'No se ha encontrado ningún día',
+  searchResults: (n: number) => (n === 1 ? '1 DÍA ENCONTRADO' : `${n} DÍAS ENCONTRADOS`),
   recentDays: 'DÍAS RECIENTES',
   newDay: 'Nuevo día',
   searchPlaceholder: 'Buscar día, cliente o lugar',
@@ -21,6 +22,7 @@ export const home: typeof pt = {
   since: (time: string) => `desde ${time}`,
   amplitude: 'AMPLITUD',
   canGoUntil: 'puede seguir hasta',
+  weeklyRestStartsBy: (time: string) => `El descanso semanal tiene que empezar antes de las ${time}.`,
   limitChip: (hours: string, time: string) => `${hours} → ${time}`,
   reducedUsedNeedSplit: (time: string) =>
     `Ya ha usado los 3 descansos reducidos · haga un Descanso 3H+ para seguir hasta las ${time}`,
@@ -51,6 +53,8 @@ export const home: typeof pt = {
 
   weeklyRest45hAt: (when: string) => `45h ${when}`,
   reached45h: 'Ya ha cumplido las 45h',
+  compensationLeaveAt: (comp: string, total: string, when: string) => `Con la compensación de ${comp} (total ${total}), puede salir a partir de ${when}.`,
+  weeklyRestWithCompensationDone: 'Ya ha cumplido las 45h y la compensación.',
   leaveNowPrefix: 'Si sale ahora, tendrá que compensar ',
   leaveNowSuffix: (when: string) => `. A las ${when} completa las 45h y no compensa nada.`,
   past24hPrefix: 'Ya pasó de las 24h: va a contar como descanso semanal. Si sale ahora, compensa ',

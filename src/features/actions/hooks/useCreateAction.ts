@@ -8,6 +8,8 @@
  *   indisponível com 3 reduzidas usadas e sem Repouso 3H+ (ver domain/amplitude).
  * - Partida depois de um repouso diário de 24h ou mais → alerta "Esteve Xh em
  *   repouso" (conta como semanal; ver restWasWeeklyAlert).
+ * - Repouso semanal de 45h com compensação pendente → alerta "Junte a
+ *   compensação" (45h + Xh e hora a que pode sair).
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -32,7 +34,7 @@ import {
   fieldSuggestions,
   findOpenLoad,
 } from '../actionForm';
-import { alertIfRestWasWeekly } from '../restWasWeeklyAlert';
+import { alertAttachCompensation, alertIfRestWasWeekly } from '../restWasWeeklyAlert';
 import { useLocationWatcher } from './useLocationWatcher';
 
 const LAST_UNIT_KEY = 'lastUnidadeDescarga';
@@ -97,6 +99,7 @@ export function useCreateAction(dayId: string) {
       setSaving(false);
       router.back();
       alertIfRestWasWeekly(created);
+      alertAttachCompensation(created);
     } catch (e) {
       setSaving(false);
       Alert.alert(s.common.errorTitle, getErrorMessage(e));

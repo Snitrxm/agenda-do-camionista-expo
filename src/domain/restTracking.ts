@@ -303,6 +303,23 @@ export function buildCompensations(
   return comps;
 }
 
+/**
+ * Compensação a juntar ao próximo repouso semanal de 45h: a pendente com o
+ * prazo mais curto, de um repouso que terminou até `at` e ainda dentro do prazo.
+ * Fica 45h + compensação no mesmo repouso (regra europeia: a compensação
+ * junta-se, de seguida, a um repouso de 9h ou mais antes do fim da 3.ª semana).
+ */
+export function compensationForNextWeeklyRest(comps: Compensation[], at: number): Compensation | null {
+  return (
+    comps
+      .filter((c) => !c.done && !c.provisional && c.rest.end != null && c.rest.end <= at && at < c.deadline)
+      .sort((a, b) => a.deadline - b.deadline)[0] ?? null
+  );
+}
+
+/** Repouso semanal de 45h + compensação: duração total a cumprir (ms). */
+export const weeklyRestWithCompensationMs = (c: Compensation) => 45 * H + c.amountMs;
+
 /** Compensações a mostrar: pendentes + feitas há menos de 2 dias. */
 export function visibleCompensations(comps: Compensation[], now: number = Date.now()): Compensation[] {
   return comps.filter((c) => !c.done || (c.doneAt != null && now - c.doneAt < 2 * 24 * H));

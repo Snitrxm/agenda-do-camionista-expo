@@ -2,7 +2,7 @@
  * Cartão de repouso do Início:
  * - repouso diário em curso → "EM REPOUSO · Pode sair … · faltam Xh";
  * - repouso já cumprido (sem Partida) → "REPOUSO CUMPRIDO · Já pode iniciar o dia";
- * - sem repouso em curso → prazo do repouso semanal ("Tem de começar até …").
+ * - sem repouso em curso → nada (o prazo do repouso semanal está no aviso do topo).
  *
  * Durante um repouso SEMANAL não aparece (o cartão `WeeklyRestCard` do topo já o mostra).
  */
@@ -10,10 +10,8 @@
 import React from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { formatHoursMinutes, ongoingRest } from '../../../domain/restTracking';
-import { weeklyRestDeadline } from '../../../domain/week';
 import { useStrings } from '../../../hooks/useStrings';
 import { dateLocale } from '../../../i18n';
-import { formatAppDate } from '../../../lib/dateFormat';
 import { formatDate } from '../../../lib/timezone';
 import { DayStruct } from '../../../types/models';
 import { Card, SectionHeader } from '../../../ui/primitives';
@@ -47,19 +45,8 @@ export function RestStatusCard({ days, now, tz }: { days: DayStruct[]; now: numb
     );
   }
 
-  const deadline = weeklyRestDeadline(days);
-  return (
-    <Card style={styles.card}>
-      <SectionHeader icon="truck.box.fill" title={s.home.weeklyRest} />
-      {deadline ? (
-        <Text style={text(fontSize.headline, '600')}>{s.home.mustStartBy(formatAppDate(deadline, 'EEE dd/MM, HH:mm'))}</Text>
-      ) : (
-        <Text style={text(fontSize.subheadline, '400', colors.textSecondary)}>
-          {s.home.enableWeekStart}
-        </Text>
-      )}
-    </Card>
-  );
+  // Sem repouso em curso não mostra nada: o prazo do repouso semanal já está no aviso do topo.
+  return null;
 }
 
 const styles = StyleSheet.create({

@@ -12,15 +12,18 @@ import { formatAppDate, parseISO } from '../lib/dateFormat';
 import { addDays, dayOrdinal, formatDate, isToday, partsInTz, startOfDay } from '../lib/timezone';
 import { DayActionStruct, DayStruct } from '../types/models';
 import { actionDisplayName } from './actionTypes';
+import { getDayLimit } from './amplitude';
 import { isDayOpen } from './days';
 import { isFractionedNineHourRest } from './fractionedRest';
 import {
   Compensation,
+  compensationForNextWeeklyRest,
   formatDayMonth,
   formatHoursCompact,
   lastWeeklyRestDeparture,
   lastWeeklyRestEnd,
   mustTakeRegularWeeklyRest,
+  weeklyRestWithCompensationMs,
 } from './restTracking';
 
 const H = 3600 * 1000;
@@ -160,6 +163,28 @@ export function weeklyRestDeadline(days: DayStruct[]): Date | null {
   return new Date(Math.max(...candidates) + (7 * 24 - 24) * H);
 }
 
+/** Até quando o dia em curso pode ir. */
+export interface DayEnd {
+  /** a mais cedo entre o limite de amplitude (13h/15h) e o prazo do repouso semanal; `null` sem Partida */
+  limit: number | null;
+  /** prazo para começar o repouso semanal (ms) */
+  weeklyRestBy: number | null;
+  /** o limite vem do repouso semanal (último dia da semana) */
+  byWeeklyRest: boolean;
+}
+
+/**
+ * Hora limite do dia: no último dia antes do repouso semanal, o repouso
+ * tem de começar até ao prazo, mesmo que a amplitude permitisse ir além.
+ */
+export function dayEndLimit(day: DayStruct, days: DayStruct[], tz: string, now: number = Date.now()): DayEnd {
+  const amplitude = getDayLimit(day, days, tz, now).limit;
+  const weeklyRestBy = weeklyRestDeadline(days)?.getTime() ?? null;
+  if (amplitude == null) return { limit: null, weeklyRestBy, byWeeklyRest: false };
+  const byWeeklyRest = weeklyRestBy != null && weeklyRestBy < amplitude;
+  return { limit: byWeeklyRest ? weeklyRestBy : amplitude, weeklyRestBy, byWeeklyRest };
+}
+
 // ---------------------------------------------------------------------------
 // Avisos
 // ---------------------------------------------------------------------------
@@ -237,7 +262,12 @@ export function buildWarnings(
       out.push({
         id: 'repouso-semanal',
         title: t.weeklyRestSoonTitle,
-        explanation: t.weeklyRestSoonText(formatDate(deadline, 'EEE dd/MM, HH:mm', tz, dateLocale('pt_PT'))),
+        explanation: [
+          t.weeklyRestSoonText(formatDate(deadline, 'EEE dd/MM, HH:mm', tz, dateLocale('pt_PT'))),
+          withCompensationText(compensations, deadline.getTime()),
+        ]
+          .filter(Boolean)
+          .join(' '),
         severity: 0,
       });
     }
@@ -248,6 +278,13 @@ export function buildWarnings(
     .map((w, i) => ({ w, i }))
     .sort((x, y) => x.w.severity - y.w.severity || x.i - y.i)
     .map((x) => x.w);
+}
+
+/** "Faça 45h + 20h41 de compensação = 65h41." se houver compensação a juntar ao próximo semanal. */
+export function withCompensationText(compensations: Compensation[], at: number): string | null {
+  const c = compensationForNextWeeklyRest(compensations, at);
+  if (!c) return null;
+  return strings().domain.warnings.weeklyRestWithCompensation(formatHoursCompact(c.amountMs), formatHoursCompact(weeklyRestWithCompensationMs(c)));
 }
 
 // ---------------------------------------------------------------------------
@@ -277,16 +314,21 @@ function searchText(day: DayStruct, tz: string): string {
   return parts.join(' | ');
 }
 
-const normalize = (s: string) => s.normalize('NFD').toLocaleLowerCase('pt');
+/** Minúsculas e sem acentos ("Perpètua" → "perpetua", "España" → "espana"). */
+const normalize = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt');
 
 /**
  * Filtra os dias pela pesquisa. Várias palavras separadas por espaço têm
- * TODAS de aparecer (E lógico); maiúsculas/minúsculas são ignoradas.
+ * TODAS de aparecer (E lógico); maiúsculas/minúsculas e acentos são ignorados.
  */
 export function searchDays(days: DayStruct[], query: string, tz: string): DayStruct[] {
   const q = query.trim();
   if (!q) return days;
-  const terms = q.split(' ').filter((t) => t.length > 0).map(normalize);
+  const terms = q.split(/\s+/).filter((t) => t.length > 0).map(normalize);
   return days.filter((day) => {
     const haystack = normalize(searchText(day, tz));
     return terms.every((t) => haystack.includes(t));

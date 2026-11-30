@@ -1,6 +1,6 @@
 /**
  * Ecrã Início: atalhos, avisos, dia em curso, contadores da semana, limites
- * de condução, repouso, compensações e a lista de dias (com pesquisa).
+ * de condução, repouso e a lista de dias (com pesquisa).
  */
 
 import { router } from 'expo-router';
@@ -13,7 +13,6 @@ import { useDaysStore } from '../../stores/daysStore';
 import { FloatingActionButton } from '../../ui/primitives';
 import { colors, fontSize, text } from '../../ui/theme';
 import { openDay } from '../day/navigation';
-import { CompensationCard } from './components/CompensationCard';
 import { DayInProgressCard } from './components/DayInProgressCard';
 import { DayRow } from './components/DayRow';
 import { DrivingLimitsCard } from './components/DrivingLimitsCard';
@@ -38,6 +37,9 @@ export function HomeScreen() {
   const fabBottom = searchBottom + SEARCH_BAR_HEIGHT + 12;
   // Espaço no fim da lista para o último cartão não ficar tapado.
   const listBottomInset = insets.bottom + 8 + SEARCH_BAR_HEIGHT + 12 + FAB_HEIGHT + 16;
+
+  // Com texto na pesquisa, o Início mostra só os resultados (os cartões ficariam por cima, tapados pelo teclado).
+  const searching = home.searchQuery.trim().length > 0;
 
   const createDay = async () => {
     const newDay = await useDaysStore.getState().createDay();
@@ -64,27 +66,28 @@ export function HomeScreen() {
               onSettings={() => router.push('/settings')}
             />
           </View>
-          {home.warnings.length > 0 && (
-            <View style={styles.padded}>
-              <WarningsCapsule warnings={home.warnings} />
-            </View>
+          {!searching && (
+            <>
+              {home.warnings.length > 0 && (
+                <View style={styles.padded}>
+                  <WarningsCapsule warnings={home.warnings} />
+                </View>
+              )}
+              {home.weeklyRest && (
+                <WeeklyRestCard rest={home.weeklyRest} now={home.now.getTime()} tz={home.tz} compensation={home.weeklyRestCompensation} />
+              )}
+              {home.dailyRestPast24h && <WeeklyRestCard rest={home.dailyRestPast24h} now={home.now.getTime()} tz={home.tz} fromDailyRest />}
+              {home.dayInProgress && <DayInProgressCard day={home.dayInProgress} days={home.days} now={home.now} tz={home.tz} />}
+              <WeekCountersSection counters={home.weekCounters} />
+              <DrivingLimitsCard
+                weekMinutes={home.drivingHours?.currentWeek.drivingMinutes ?? 0}
+                biweekMinutes={home.drivingHours?.currentWeek.biweekDrivingMinutes ?? 0}
+              />
+              <RestStatusCard days={home.days} now={home.now.getTime()} tz={home.tz} />
+            </>
           )}
-          {home.weeklyRest && <WeeklyRestCard rest={home.weeklyRest} now={home.now.getTime()} tz={home.tz} />}
-          {home.dailyRestPast24h && (
-            <WeeklyRestCard rest={home.dailyRestPast24h} now={home.now.getTime()} tz={home.tz} fromDailyRest />
-          )}
-          {home.dayInProgress && <DayInProgressCard day={home.dayInProgress} days={home.days} now={home.now} tz={home.tz} />}
-          <WeekCountersSection counters={home.weekCounters} />
-          <DrivingLimitsCard
-            weekMinutes={home.drivingHours?.currentWeek.drivingMinutes ?? 0}
-            biweekMinutes={home.drivingHours?.currentWeek.biweekDrivingMinutes ?? 0}
-          />
-          <RestStatusCard days={home.days} now={home.now.getTime()} tz={home.tz} />
-          {home.compensations.map((c) => (
-            <CompensationCard key={c.id} compensation={c} tz={home.tz} />
-          ))}
           <View style={styles.daysSection}>
-            <Text style={styles.sectionTitle}>{s.home.recentDays}</Text>
+            <Text style={styles.sectionTitle}>{searching ? s.home.searchResults(home.filteredDays.length) : s.home.recentDays}</Text>
             {home.filteredDays.length > 0 ? (
               <View>
                 {home.filteredDays.map((day) => (

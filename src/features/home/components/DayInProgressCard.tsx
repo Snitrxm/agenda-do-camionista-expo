@@ -1,6 +1,7 @@
 /**
  * Cartão "DIA EM CURSO": amplitude desde a Partida, hora limite e atalho
- * para abrir o dia. Aplica a regra das 3 reduzidas (limite 13h).
+ * para abrir o dia. Aplica a regra das 3 reduzidas (limite 13h) e, no
+ * último dia da semana, o prazo para começar o repouso semanal.
  */
 
 import React from 'react';
@@ -8,6 +9,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { getDayLimit } from '../../../domain/amplitude';
 import { findDeparture } from '../../../domain/days';
 import { hasThreeHourRest } from '../../../domain/fractionedRest';
+import { dayEndLimit } from '../../../domain/week';
 import { useStrings } from '../../../hooks/useStrings';
 import { formatAppDate, parseISO } from '../../../lib/dateFormat';
 import { DayStruct } from '../../../types/models';
@@ -40,10 +42,14 @@ export function DayInProgressCard({ day, days, now, tz }: Props) {
 
   // Com 3 reduzidas usadas e sem Repouso 3H+, o limite do dia passa a 13h.
   const dayLimit = getDayLimit(day, days, tz, now.getTime());
-  const limit = dayLimit.blocked ? limit13h : limit15h;
-  const progress = Math.min(amplitudeMinutes / (dayLimit.limitHours * 60), 1);
-  const progressTint =
-    progress >= 1 ? colors.red : progress >= (dayLimit.limitHours - 2) / dayLimit.limitHours ? colors.orange : colors.primary;
+  // No último dia da semana, o repouso semanal pode obrigar a parar antes da amplitude.
+  const end = dayEndLimit(day, days, tz, now.getTime());
+  const limit = end.limit != null ? new Date(end.limit) : null;
+  const allowedMinutes = departureDate && end.limit != null ? Math.max(1, (end.limit - departureDate.getTime()) / 60000) : dayLimit.limitHours * 60;
+  const progress = Math.min(amplitudeMinutes / allowedMinutes, 1);
+  const progressTint = progress >= 1 ? colors.red : allowedMinutes - amplitudeMinutes <= 120 ? colors.orange : colors.primary;
+  // Limites de amplitude que já passam do prazo do repouso semanal ficam esbatidos.
+  const afterWeeklyRest = (d: Date) => end.weeklyRestBy != null && d.getTime() > end.weeklyRestBy;
 
   return (
     <Card style={styles.card}>
@@ -75,9 +81,15 @@ export function DayInProgressCard({ day, days, now, tz }: Props) {
       <ProgressBar value={progress} tint={progressTint} />
 
       <View style={styles.chips}>
-        {limit13h && <LimitChip label={s.home.limitChip('13h', hhmm(limit13h))} />}
-        {limit15h && !dayLimit.blocked && <LimitChip label={s.home.limitChip('15h', hhmm(limit15h))} />}
+        {limit13h && <LimitChip label={s.home.limitChip('13h', hhmm(limit13h))} dimmed={afterWeeklyRest(limit13h)} />}
+        {limit15h && !dayLimit.blocked && <LimitChip label={s.home.limitChip('15h', hhmm(limit15h))} dimmed={afterWeeklyRest(limit15h)} />}
       </View>
+
+      {end.byWeeklyRest && limit && (
+        <View style={styles.weeklyBox}>
+          <Text style={text(fontSize.subheadline, '600', colors.warningText)}>{s.home.weeklyRestStartsBy(hhmm(limit))}</Text>
+        </View>
+      )}
 
       {dayLimit.blocked && limit15h && (
         <Text style={text(fontSize.caption, '400', colors.textSecondary)}>
@@ -104,10 +116,10 @@ export function DayInProgressCard({ day, days, now, tz }: Props) {
   );
 }
 
-function LimitChip({ label }: { label: string }) {
+function LimitChip({ label, dimmed = false }: { label: string; dimmed?: boolean }) {
   return (
-    <View style={styles.chip}>
-      <Text style={text(fontSize.caption, '400', colors.primary)}>{label}</Text>
+    <View style={[styles.chip, dimmed && styles.chipDimmed]}>
+      <Text style={[text(fontSize.caption, '400', colors.primary), dimmed && styles.struck]}>{label}</Text>
     </View>
   );
 }
@@ -121,6 +133,9 @@ const styles = StyleSheet.create({
   limit: { alignItems: 'flex-end', gap: 2, paddingBottom: 8 },
   chips: { flexDirection: 'row', gap: 8 },
   chip: { paddingHorizontal: 10, paddingVertical: 6, backgroundColor: 'rgba(14,148,136,0.12)', borderRadius: 8 },
+  chipDimmed: { opacity: 0.4 },
+  struck: { textDecorationLine: 'line-through' },
+  weeklyBox: { padding: 12, borderRadius: 10, backgroundColor: colors.warningBg },
   splitTag: { paddingHorizontal: 10, paddingVertical: 6 },
   openButton: { paddingVertical: 14, backgroundColor: colors.primary, borderRadius: 12, alignItems: 'center' },
 });

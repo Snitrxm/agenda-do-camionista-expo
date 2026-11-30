@@ -45,6 +45,9 @@ export const actions: typeof pt = {
   adbluePlaceholder: 'Ej.: 45,23',
 
   restWasWeeklyTitle: (real: string) => `Estuvo ${real} en descanso`,
+  attachCompensationTitle: 'Añada la compensación a este descanso',
+  attachCompensationText: (comp: string, total: string, when: string) =>
+    `Tiene ${comp} de compensación pendiente. Haga 45h + ${comp} = ${total} en este descanso: puede salir a partir de ${when}.`,
   restWasWeeklyReduced: (hours: string, deadline: string) =>
     `Un descanso de 24h o más cuenta como descanso semanal reducido. La semana vuelve a empezar y queda por compensar ${hours} hasta el ${deadline}.`,
   restWasWeeklyNormal: 'Cuenta como descanso semanal normal. La semana vuelve a empezar.',
