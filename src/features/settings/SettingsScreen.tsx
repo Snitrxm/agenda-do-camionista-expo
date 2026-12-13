@@ -1,5 +1,5 @@
 /**
- * Ajustes: perfil, fuso horário, matrículas por omissão, folha de serviço da
+ * Ajustes: perfil, fuso horário, matrículas por omissão, documentos, folha de serviço da
  * empresa, backup, versão e sair.
  */
 
@@ -12,13 +12,15 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { useStrings } from '../../hooks/useStrings';
 import { exportBackupFile } from '../../storage/backup';
 import { useAuthStore } from '../../stores/authStore';
-import { APP_TIME_ZONES, timeZoneLabel, useSettingsStore } from '../../stores/settingsStore';
+import { APP_TIME_ZONES, timeZoneId, timeZoneLabel, useSettingsStore } from '../../stores/settingsStore';
 import { Icon } from '../../ui/Icon';
 import { ToolbarButton } from '../../ui/menus';
 import { Card, Divider, SectionHeader, SectionLabel } from '../../ui/primitives';
 import { Segmented } from '../../ui/Segmented';
 import { colors, fontSize, text } from '../../ui/theme';
+import { isoDateInTz } from '../../lib/timezone';
 import { CompanySheetCard } from './CompanySheetCard';
+import { DocumentsCard } from './DocumentsCard';
 import { LanguageCard } from './LanguageCard';
 import { useSettingsForm } from './useSettingsForm';
 
@@ -103,6 +105,14 @@ export function SettingsScreen() {
           </View>
         </View>
       </Card>
+
+      <DocumentsCard
+        expiries={settings.documents}
+        today={isoDateInTz(new Date(), timeZoneId(timeZone))}
+        emailAlerts={settings.expiryEmailAlerts}
+        onChange={settings.setDocument}
+        onEmailAlertsChange={settings.setExpiryEmailAlerts}
+      />
 
       <CompanySheetCard
         company={settings.company}

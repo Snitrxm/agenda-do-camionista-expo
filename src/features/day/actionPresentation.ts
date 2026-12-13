@@ -1,6 +1,6 @@
 /**
  * Como cada ação aparece na linha do tempo do dia: ícone, cor, linha de
- * detalhe e etiqueta (fracionado / reduzida X de 3).
+ * detalhe e etiqueta (fracionado / reduzida X de 3 / contou como 11H).
  *
  * Nota: as regras de ícone/cor usam `includes` sobre o identificador, por isso
  * "Carregamento"/"Descarga"/"Abastecimento" ficam com o ícone e cor genéricos
@@ -8,10 +8,11 @@
  */
 
 import { isFractionedNineHourRest } from '../../domain/fractionedRest';
+import { nineHourRestCountedAsNormal } from '../../domain/restTracking';
 import { strings } from '../../i18n';
 import { parseISO } from '../../lib/dateFormat';
 import { formatDecimal, formatInteger } from '../../lib/numbers';
-import { DayActionStruct } from '../../types/models';
+import { DayActionStruct, DayStruct } from '../../types/models';
 import { colors } from '../../ui/theme';
 
 /** Ícone (SF Symbol) da ação na linha do tempo. */
@@ -78,19 +79,27 @@ export function actionDetailLine(a: DayActionStruct): string {
 }
 
 /** Etiqueta da ação na linha do tempo, ou `null`. */
-export type ActionBadge = { kind: 'split-first-part' } | { kind: 'split-nine-hour' } | { kind: 'reduced'; index: number };
+export type ActionBadge =
+  | { kind: 'split-first-part' }
+  | { kind: 'split-nine-hour' }
+  | { kind: 'counted-as-eleven-hour' }
+  | { kind: 'reduced'; index: number };
 
 /**
  * - Repouso 3H+ → "Conta como 1.ª parte do fracionado"
  * - Repouso 9H fracionado → "Fracionado 3+9"
- * - Repouso 9H não fracionado → "Reduzida (N de 3)", N = ordem entre os 9H não fracionados do dia
+ * - Repouso 9H não fracionado que durou 11h ou mais → "Contou como 11H" (não gasta reduzida)
+ * - Repouso 9H não fracionado → "Reduzida (N de 3)", N = ordem entre as reduzidas do dia
+ *
+ * @param allDays todos os dias, para saber o repouso real (até à Partida seguinte)
  */
-export function actionBadge(action: DayActionStruct, dayActions: DayActionStruct[]): ActionBadge | null {
+export function actionBadge(action: DayActionStruct, dayActions: DayActionStruct[], allDays: DayStruct[]): ActionBadge | null {
   if (action.action === 'Repouso 3H+') return { kind: 'split-first-part' };
   if (action.action !== 'Pausa 9H') return null;
   if (isFractionedNineHourRest(action, dayActions)) return { kind: 'split-nine-hour' };
+  if (nineHourRestCountedAsNormal(action, allDays)) return { kind: 'counted-as-eleven-hour' };
   const reduced = dayActions
-    .filter((a) => a.action === 'Pausa 9H' && !isFractionedNineHourRest(a, dayActions))
+    .filter((a) => a.action === 'Pausa 9H' && !isFractionedNineHourRest(a, dayActions) && !nineHourRestCountedAsNormal(a, allDays))
     .map((a, i) => ({ a, i }))
     .sort((x, y) => (parseISO(x.a.date)?.getTime() ?? -Infinity) - (parseISO(y.a.date)?.getTime() ?? -Infinity) || x.i - y.i)
     .map((x) => x.a);

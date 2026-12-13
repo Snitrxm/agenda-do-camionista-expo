@@ -2,6 +2,9 @@
  * Cartão "DIA EM CURSO": amplitude desde a Partida, hora limite e atalho
  * para abrir o dia. Aplica a regra das 3 reduzidas (limite 13h) e, no
  * último dia da semana, o prazo para começar o repouso semanal.
+ *
+ * Nos outros dias mostra sempre quando tem de começar o próximo repouso
+ * semanal (e, com compensação pendente, quanto tem de durar).
  */
 
 import React from 'react';
@@ -9,10 +12,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { getDayLimit } from '../../../domain/amplitude';
 import { findDeparture } from '../../../domain/days';
 import { hasThreeHourRest } from '../../../domain/fractionedRest';
-import { dayEndLimit } from '../../../domain/week';
+import { Compensation } from '../../../domain/restTracking';
+import { dayEndLimit, withCompensationText } from '../../../domain/week';
 import { useStrings } from '../../../hooks/useStrings';
+import { dateLocale } from '../../../i18n';
 import { formatAppDate, parseISO } from '../../../lib/dateFormat';
+import { formatDate } from '../../../lib/timezone';
 import { DayStruct } from '../../../types/models';
+import { Icon } from '../../../ui/Icon';
 import { Card, ProgressBar, Tag } from '../../../ui/primitives';
 import { colors, fontSize, text } from '../../../ui/theme';
 import { openDay } from '../../day/navigation';
@@ -24,9 +31,11 @@ interface Props {
   days: DayStruct[];
   now: Date;
   tz: string;
+  /** compensações pendentes: a próxima a juntar ao semanal aparece no prazo */
+  compensations?: Compensation[];
 }
 
-export function DayInProgressCard({ day, days, now, tz }: Props) {
+export function DayInProgressCard({ day, days, now, tz, compensations = [] }: Props) {
   const s = useStrings();
   const departure = findDeparture(day);
   const departureDate = departure ? parseISO(departure.date) : null;
@@ -50,6 +59,8 @@ export function DayInProgressCard({ day, days, now, tz }: Props) {
   const progressTint = progress >= 1 ? colors.red : allowedMinutes - amplitudeMinutes <= 120 ? colors.orange : colors.primary;
   // Limites de amplitude que já passam do prazo do repouso semanal ficam esbatidos.
   const afterWeeklyRest = (d: Date) => end.weeklyRestBy != null && d.getTime() > end.weeklyRestBy;
+  // Próximo semanal com compensação pendente: "Faça 45h + 20h41 de compensação = 65h41."
+  const weeklyCompText = end.weeklyRestBy != null ? withCompensationText(compensations, end.weeklyRestBy) : null;
 
   return (
     <Card style={styles.card}>
@@ -88,6 +99,25 @@ export function DayInProgressCard({ day, days, now, tz }: Props) {
       {end.byWeeklyRest && limit && (
         <View style={styles.weeklyBox}>
           <Text style={text(fontSize.subheadline, '600', colors.warningText)}>{s.home.weeklyRestStartsBy(hhmm(limit))}</Text>
+        </View>
+      )}
+
+      {!end.byWeeklyRest && (
+        <View style={styles.nextWeeklyBox}>
+          <View style={styles.nextWeeklyTitle}>
+            <Icon name="bed.double.fill" size={fontSize.caption} color={colors.restGreen} />
+            <Text style={text(fontSize.caption, '700', colors.restGreen)}>{s.home.weeklyRest}</Text>
+          </View>
+          {end.weeklyRestBy != null ? (
+            <>
+              <Text style={text(fontSize.subheadline, '600')}>
+                {s.home.mustStartBy(formatDate(new Date(end.weeklyRestBy), s.dates.weekdayDateTimeAt, tz, dateLocale('pt_PT')))}
+              </Text>
+              {weeklyCompText && <Text style={text(fontSize.caption, '400', colors.textSecondary)}>{weeklyCompText}</Text>}
+            </>
+          ) : (
+            <Text style={text(fontSize.caption, '400', colors.textSecondary)}>{s.home.enableWeekStart}</Text>
+          )}
         </View>
       )}
 
@@ -136,6 +166,8 @@ const styles = StyleSheet.create({
   chipDimmed: { opacity: 0.4 },
   struck: { textDecorationLine: 'line-through' },
   weeklyBox: { padding: 12, borderRadius: 10, backgroundColor: colors.warningBg },
+  nextWeeklyBox: { gap: 4, padding: 12, borderRadius: 10, backgroundColor: colors.restGreenBg },
+  nextWeeklyTitle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   splitTag: { paddingHorizontal: 10, paddingVertical: 6 },
   openButton: { paddingVertical: 14, backgroundColor: colors.primary, borderRadius: 12, alignItems: 'center' },
 });

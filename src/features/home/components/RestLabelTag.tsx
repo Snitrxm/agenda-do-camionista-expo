@@ -1,6 +1,7 @@
 /**
  * Etiqueta do repouso real nos dias recentes
- * ("Real: 28h00 · compensar 17h", "… contou como normal ✓", "… contou como semanal reduzido", "… incompleto").
+ * ("Real: 28h00 · compensar 17h", "… contou como normal ✓", "… contou como semanal reduzido",
+ * "… contou como 11H ✓", "… incompleto").
  * Sem Partida seguinte não mostra nada.
  */
 
@@ -16,6 +17,7 @@ const COLORS: Record<RestLabelKind, { fg: string; bg: string }> = {
   'counted-as-normal': { fg: colors.restGreen, bg: colors.restGreenBg },
   'weekly-reduced': { fg: colors.warningText, bg: colors.warningBg },
   'weekly-normal': { fg: colors.restGreen, bg: colors.restGreenBg },
+  'daily-normal': { fg: colors.restGreen, bg: colors.restGreenBg },
   ok: { fg: colors.restGreen, bg: colors.restGreenBg },
 };
 

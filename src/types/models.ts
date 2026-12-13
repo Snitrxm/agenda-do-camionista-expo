@@ -70,6 +70,20 @@ export interface SettingsStruct {
   sheetApprovedBy?: string | null;
   sheetTrailerLabel?: string | null;
   sheetNote?: string | null;
+  /** Validade dos documentos ("YYYY-MM-DD"; ver domain/documentExpiry). */
+  licenceAExpiresOn?: string | null;
+  licenceBExpiresOn?: string | null;
+  licenceCExpiresOn?: string | null;
+  licenceCEExpiresOn?: string | null;
+  licenceDExpiresOn?: string | null;
+  licenceTExpiresOn?: string | null;
+  camExpiresOn?: string | null;
+  tachographCardExpiresOn?: string | null;
+  adrCardExpiresOn?: string | null;
+  /** Enviar emails quando um documento estiver a caducar (por omissão: sim). */
+  expiryEmailAlerts?: boolean;
+  /** Idioma dos emails ("pt" | "es"), enviado pela app ao gravar. */
+  language?: string | null;
   createdAt: string;
   updatedAt: string;
 }

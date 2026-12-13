@@ -18,6 +18,7 @@ import { ActionTimelineRow } from './ActionTimelineRow';
 export function ActionsTab({ day }: { day: DayStruct }) {
   const s = useStrings();
   const actions = day.actions ?? [];
+  const allDays = useDaysStore((state) => state.days);
 
   const confirmDelete = (action: DayActionStruct) =>
     Alert.alert(s.common.confirmDeleteTitle, s.day.actionsTab.deleteMessage, [
@@ -55,6 +56,7 @@ export function ActionsTab({ day }: { day: DayStruct }) {
                   key={action.id}
                   action={action}
                   dayActions={actions}
+                  allDays={allDays}
                   isLast={index === actions.length - 1}
                   onPress={() => router.push({ pathname: '/edit-action', params: { dayId: day.id, actionId: action.id } })}
                   onLongPress={() => openMenu([{ label: s.common.delete, value: 'delete', destructive: true }], () => confirmDelete(action))}

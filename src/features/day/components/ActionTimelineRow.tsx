@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { actionDisplayName } from '../../../domain/actionTypes';
 import { useStrings } from '../../../hooks/useStrings';
 import { formatAppDate } from '../../../lib/dateFormat';
-import { DayActionStruct } from '../../../types/models';
+import { DayActionStruct, DayStruct } from '../../../types/models';
 import { Icon } from '../../../ui/Icon';
 import { Tag } from '../../../ui/primitives';
 import { colors, fontSize, text } from '../../../ui/theme';
@@ -17,15 +17,17 @@ import { actionBadge, actionColor, actionDetailLine, actionIcon } from '../actio
 interface Props {
   action: DayActionStruct;
   dayActions: DayActionStruct[];
+  /** todos os dias, para saber quanto durou o repouso (até à Partida seguinte) */
+  allDays: DayStruct[];
   isLast: boolean;
   onPress: () => void;
   onLongPress: () => void;
 }
 
-export function ActionTimelineRow({ action, dayActions, isLast, onPress, onLongPress }: Props) {
+export function ActionTimelineRow({ action, dayActions, allDays, isLast, onPress, onLongPress }: Props) {
   const s = useStrings();
   const color = actionColor(action.action);
-  const badge = actionBadge(action, dayActions);
+  const badge = actionBadge(action, dayActions, allDays);
 
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} style={styles.row}>
@@ -45,6 +47,9 @@ export function ActionTimelineRow({ action, dayActions, isLast, onPress, onLongP
           <Tag label={s.day.actionsTab.splitFirstPart} color={colors.restGreen} background={colors.restGreenBg} />
         )}
         {badge?.kind === 'split-nine-hour' && <Tag label={s.day.actionsTab.splitNineHour} color={colors.restGreen} background={colors.restGreenBg} />}
+        {badge?.kind === 'counted-as-eleven-hour' && (
+          <Tag label={s.day.actionsTab.countedAsElevenHour} color={colors.restGreen} background={colors.restGreenBg} />
+        )}
         {badge?.kind === 'reduced' && (
           <Tag label={s.day.actionsTab.reduced(badge.index)} color={colors.orange} background="rgba(255,149,0,0.15)" />
         )}

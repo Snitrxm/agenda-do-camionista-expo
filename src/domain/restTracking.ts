@@ -18,6 +18,10 @@
  *   (24h–45h → reduzido, com compensação de 45h − real; 45h+ → normal).
  *   O tipo registado pelo motorista não muda: é uma propriedade calculada
  *   (`RestPeriod.countedAsWeekly`).
+ * - **Repouso 9H que afinal foi de 11h**: um 9H cujo repouso real chegou às
+ *   11h (sem passar a semanal) conta como repouso diário normal (11H) e não
+ *   gasta uma reduzida. Vale logo que passam as 11h, mesmo sem Partida (já
+ *   cumpriu). Também é calculado (`RestPeriod.countedAsNormalDaily`).
  *
  * Tempos em milissegundos (ms) desde a época.
  *
@@ -54,6 +58,8 @@ export interface RestPeriod {
   countedAsWeekly: WeeklyKind | null;
   /** conta como semanal (registado ou calculado) */
   weekly: boolean;
+  /** Repouso 9H que durou 11h ou mais (sem passar a semanal): conta como 11H, não como reduzida */
+  countedAsNormalDaily: boolean;
 }
 
 /**
@@ -63,6 +69,15 @@ export interface RestPeriod {
 export function countedAsWeeklyKind(action: string, realMs: number, end: number | null): WeeklyKind | null {
   if (!DAILY_RESTS.has(action) || end == null || realMs < 24 * H) return null;
   return realMs >= 45 * H ? 'normal' : 'reduced';
+}
+
+/**
+ * Um Repouso 9H conta como repouso diário normal (11H) quando o repouso real
+ * chegou às 11h — com ou sem Partida, porque já cumpriu — e não passou a
+ * semanal (24h ou mais até à Partida).
+ */
+export function countedAsNormalDaily(action: string, realMs: number, end: number | null): boolean {
+  return action === 'Pausa 9H' && realMs >= 11 * H && countedAsWeeklyKind(action, realMs, end) == null;
 }
 
 /** Tipo de semanal de um repouso (`null` se não for semanal). */
@@ -93,7 +108,24 @@ export function getRestPeriod(action: DayActionStruct, days: DayStruct[], now: n
   const realMs = Math.max(0, (end ?? now) - start);
   const registeredWeekly = WEEKLY_RESTS.has(action.action);
   const countedAsWeekly = countedAsWeeklyKind(action.action, realMs, end);
-  return { action, start, end, realMs, registeredWeekly, countedAsWeekly, weekly: registeredWeekly || countedAsWeekly != null };
+  return {
+    action,
+    start,
+    end,
+    realMs,
+    registeredWeekly,
+    countedAsWeekly,
+    weekly: registeredWeekly || countedAsWeekly != null,
+    countedAsNormalDaily: countedAsNormalDaily(action.action, realMs, end),
+  };
+}
+
+/**
+ * `true` se este Repouso 9H durou, na prática, 11h ou mais: conta como 11H e
+ * não gasta uma reduzida. `now` só interessa enquanto não houver Partida seguinte.
+ */
+export function nineHourRestCountedAsNormal(action: DayActionStruct, days: DayStruct[], now: number = Date.now()): boolean {
+  return action.action === 'Pausa 9H' && (getRestPeriod(action, days, now)?.countedAsNormalDaily ?? false);
 }
 
 /** Todos os repousos diários e semanais, por ordem cronológica. */
@@ -185,10 +217,11 @@ export function formatDayMonth(ms: number, tz: string): string {
  * - `counted-as-normal`: 24H com 45h ou mais (verde)
  * - `weekly-reduced`: 9H/11H que durou 24h–45h → contou como semanal reduzido (laranja)
  * - `weekly-normal`: 9H/11H que durou 45h+ → contou como semanal normal (verde)
+ * - `daily-normal`: 9H que durou 11h ou mais → contou como 11H (verde)
  * - `incomplete`: repouso real abaixo do registado (vermelho)
  * - `ok`: repouso cumprido (verde)
  */
-export type RestLabelKind = 'compensate' | 'counted-as-normal' | 'weekly-reduced' | 'weekly-normal' | 'incomplete' | 'ok';
+export type RestLabelKind = 'compensate' | 'counted-as-normal' | 'weekly-reduced' | 'weekly-normal' | 'daily-normal' | 'incomplete' | 'ok';
 
 export interface RestLabel {
   kind: RestLabelKind;
@@ -211,6 +244,7 @@ export function getRestLabel(action: DayActionStruct, days: DayStruct[]): RestLa
   }
   if (period.countedAsWeekly === 'reduced') return { kind: 'weekly-reduced', text: t.countedAsWeeklyReduced(real) };
   if (period.countedAsWeekly === 'normal') return { kind: 'weekly-normal', text: t.countedAsWeeklyNormal(real) };
+  if (period.countedAsNormalDaily) return { kind: 'daily-normal', text: t.countedAsNormalDaily(real) };
   if (period.realMs < registered * H) return { kind: 'incomplete', text: t.incomplete(real) };
   return { kind: 'ok', text: t.ok(real) };
 }
@@ -282,10 +316,12 @@ export function buildCompensations(
       };
     });
 
-  // Repousos já terminados, por ordem; cada um paga no máximo uma compensação.
+  // Repousos por ordem; cada um paga no máximo uma compensação. Um repouso
+  // em curso também paga, logo que chega à base + compensação (já cumpriu,
+  // mesmo sem Partida). Em curso e com 24h+, vai contar como semanal → base 45h.
   for (const r of rests) {
-    if (r.end == null) continue;
-    const base = r.weekly ? 45 * H : 9 * H;
+    const weekly = r.weekly || (r.end == null && r.realMs >= 24 * H);
+    const base = weekly ? 45 * H : 9 * H;
     const candidates = comps
       .filter((c) => !c.done && !c.provisional)
       .filter((c) => c.rest.end != null && r.start >= c.rest.end) // repouso posterior
@@ -295,7 +331,7 @@ export function buildCompensations(
     const c = candidates[0];
     if (c) {
       c.done = true;
-      c.doneAt = r.end;
+      c.doneAt = r.end ?? r.start + base + c.amountMs;
       c.paidBy = r;
     }
   }
@@ -312,7 +348,9 @@ export function buildCompensations(
 export function compensationForNextWeeklyRest(comps: Compensation[], at: number): Compensation | null {
   return (
     comps
-      .filter((c) => !c.done && !c.provisional && c.rest.end != null && c.rest.end <= at && at < c.deadline)
+      // inclui a que já foi paga pelo próprio repouso que começa em `at` (ainda em curso)
+      .filter((c) => !c.done || (c.paidBy != null && c.paidBy.end == null && c.paidBy.start === at))
+      .filter((c) => !c.provisional && c.rest.end != null && c.rest.end <= at && at < c.deadline)
       .sort((a, b) => a.deadline - b.deadline)[0] ?? null
   );
 }

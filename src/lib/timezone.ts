@@ -42,6 +42,12 @@ function getDtf(tz: string): Intl.DateTimeFormat {
   return f;
 }
 
+/** Data de calendário no fuso `tz`, como "YYYY-MM-DD". */
+export function isoDateInTz(date: Date, tz?: string): string {
+  const p = partsInTz(date, tz);
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+}
+
 /** Decompõe um instante em ano/mês/dia/hora/minuto/segundo/dia da semana no fuso `tz`. */
 export function partsInTz(date: Date, tz?: string): WallParts {
   if (!tz) {

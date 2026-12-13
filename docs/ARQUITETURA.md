@@ -61,6 +61,7 @@ features/<nome>/
 | `settingsStore` | fuso horário (persistido) |
 | `authStore` | token e utilizador (só em memória) |
 | `compensationStore` | compensações marcadas como "Feita" (persistido) |
+| `documentsStore` | validade das cartas A, B, C, C+E, D e T, CAM, tacógrafo e ADR (conta + cópia local por utilizador) |
 
 Regra: **todas as alterações a um dia passam por `daysStore`**
 (`updateDay`, `addAction`, `replaceAction`, `removeAction`), que recalcula
@@ -85,14 +86,16 @@ resultados. Os nomes estão em inglês; o vocabulário do domínio:
 | Código | Português |
 |---|---|
 | departure | Partida |
-| reduced rest | reduzida (Repouso 9H não fracionado) |
+| reduced rest | reduzida (Repouso 9H não fracionado e com menos de 11h de repouso real) |
 | three-hour rest / fractioned | Repouso 3H+ / fracionado 3+9 |
 | weekly rest | repouso semanal (24H / 45H) |
 | compensation | compensação do repouso semanal reduzido |
 | real rest (`RestPeriod.realMs`) | repouso real (até à Partida seguinte) |
 | counted as weekly (`RestPeriod.countedAsWeekly`) | 9H/11H que durou 24h+ até à Partida e conta como semanal (reduzido/normal) |
+| counted as normal daily (`RestPeriod.countedAsNormalDaily`) | Repouso 9H que durou 11h ou mais: conta como 11H e não gasta reduzida |
 | day limit / amplitude | amplitude (Partida + 13h/15h) |
 | week counters | contadores "ESTA SEMANA" |
+| document expiry (`domain/documentExpiry`) | validade dos documentos: Início avisa a 60 dias (azul), 30 (laranja), 15/caducado (vermelho); emails no backend aos 30, 15, 7, 1, 0 dias e depois de caducar |
 
 Os identificadores das ações (`'Pausa 9H'`, `'Repouso 3H+'`…) são os valores
 da API e ficam em português; os nomes mostrados vêm de `actionDisplayName`.

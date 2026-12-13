@@ -77,13 +77,13 @@ export function HomeScreen() {
                 <WeeklyRestCard rest={home.weeklyRest} now={home.now.getTime()} tz={home.tz} compensation={home.weeklyRestCompensation} />
               )}
               {home.dailyRestPast24h && <WeeklyRestCard rest={home.dailyRestPast24h} now={home.now.getTime()} tz={home.tz} fromDailyRest />}
-              {home.dayInProgress && <DayInProgressCard day={home.dayInProgress} days={home.days} now={home.now} tz={home.tz} />}
+              {home.dayInProgress && <DayInProgressCard day={home.dayInProgress} days={home.days} now={home.now} tz={home.tz} compensations={home.compensations} />}
               <WeekCountersSection counters={home.weekCounters} />
               <DrivingLimitsCard
                 weekMinutes={home.drivingHours?.currentWeek.drivingMinutes ?? 0}
                 biweekMinutes={home.drivingHours?.currentWeek.biweekDrivingMinutes ?? 0}
               />
-              <RestStatusCard days={home.days} now={home.now.getTime()} tz={home.tz} />
+              <RestStatusCard days={home.days} now={home.now.getTime()} tz={home.tz} hasDayInProgress={!!home.dayInProgress} />
             </>
           )}
           <View style={styles.daysSection}>

@@ -20,6 +20,8 @@ const ANDROID_MAP: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> 
   'arrow.right.circle.fill': 'arrow-right-circle',
   'checkmark.shield.fill': 'shield-check',
   plus: 'plus',
+  'person.text.rectangle': 'card-account-details-outline',
+  'xmark.circle.fill': 'close-circle',
   magnifyingglass: 'magnify',
   'bed.double.fill': 'bed-double',
   'cup.and.saucer.fill': 'coffee',

@@ -43,3 +43,7 @@ yarn-error.*
 # gerados pelo expo prebuild
 /ios
 /android
+
+# pedidos recebidos por WhatsApp (prints, áudios, folhas de serviço) — dados pessoais, não vão para o git
+WhatsApp*
+/*.pdf

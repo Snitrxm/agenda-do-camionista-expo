@@ -5,6 +5,7 @@
  *   semana efetivo (o mais recente entre o último dia marcado como início da
  *   semana e o fim do último repouso semanal). Depois de um repouso semanal
  *   voltam a 0. Só contam as anteriores à Partida do dia.
+ * - Um Repouso 9H cujo repouso real chegou às 11h conta como 11H: não é reduzida.
  * - Limite normal do dia: Partida + 15h.
  * - Com 3 reduzidas usadas:
  *   - sem Repouso 3H+ no dia → limite Partida + 13h e Repouso 9H indisponível;
@@ -16,7 +17,7 @@
 import { strings } from '../i18n';
 import { dayOrdinal } from '../lib/timezone';
 import { DayStruct } from '../types/models';
-import { lastWeeklyRestEnd } from './restTracking';
+import { lastWeeklyRestEnd, nineHourRestCountedAsNormal } from './restTracking';
 import { hasThreeHourRest, isFractionedNineHourRest } from './fractionedRest';
 
 const H = 3600 * 1000;
@@ -48,7 +49,10 @@ export function effectiveWeekStart(days: DayStruct[], before: number = Date.now(
   return all.length ? Math.max(...all) : null;
 }
 
-/** Reduzidas usadas (dias distintos com Repouso 9H não fracionado) antes de `before`. */
+/**
+ * Reduzidas usadas antes de `before`: dias distintos com Repouso 9H não
+ * fracionado e com menos de 11h de repouso real (à data de `before`).
+ */
 export function countReducedRests(days: DayStruct[], tz: string, before: number = Date.now()): number {
   const start = effectiveWeekStart(days, before);
   if (start == null) return 0;
@@ -59,6 +63,7 @@ export function countReducedRests(days: DayStruct[], tz: string, before: number 
       const d = ts(a.date);
       if (a.action !== 'Pausa 9H' || d == null || d < start || d >= before) continue;
       if (isFractionedNineHourRest(a, actions)) continue;
+      if (nineHourRestCountedAsNormal(a, days, before)) continue;
       distinctDays.add(dayOrdinal(new Date(d), tz));
     }
   }

@@ -23,6 +23,7 @@ import {
   lastWeeklyRestDeparture,
   lastWeeklyRestEnd,
   mustTakeRegularWeeklyRest,
+  nineHourRestCountedAsNormal,
   weeklyRestWithCompensationMs,
 } from './restTracking';
 
@@ -30,9 +31,9 @@ const H = 3600 * 1000;
 
 /** Contadores do cartão "ESTA SEMANA". */
 export interface WeekCounters {
-  /** Dias com Repouso 9H não fracionado (reduzidas). Máximo legal: 3. */
+  /** Dias com Repouso 9H não fracionado e com menos de 11h de repouso real (reduzidas). Máximo legal: 3. */
   reducedRests: number;
-  /** Dias com Repouso 11H. */
+  /** Dias com Repouso 11H, ou com Repouso 9H que durou 11h ou mais. */
   normalRests: number;
   /** Dias desta semana com 9h01 ou mais de condução ("10H"). Máximo: 2. */
   extendedDrivingDays: number;
@@ -84,6 +85,8 @@ function maxDate(dates: (Date | null | undefined)[]): Date | null {
  *   durou 24h ou mais): a Partida seguinte ou, sem ela, registo + duração.
  * Assim, terminado um repouso semanal, as reduzidas, os 11H e os dias voltam a 0.
  *
+ * Um Repouso 9H cujo repouso real chegou às 11h conta como 11H, não como reduzida.
+ *
  * @returns `null` quando não há nenhuma ação na semana de calendário atual
  *          (nesse caso o Início mantém os contadores anteriores).
  */
@@ -112,13 +115,16 @@ export function computeWeekCounters(days: DayStruct[], tz: string, now: number =
         .map((d) => dayOrdinal(d, tz))
     ).size;
 
-  const reduced = actionsSinceStart
-    .filter((a) => a.action === 'Pausa 9H')
+  const nineHour = actionsSinceStart.filter((a) => a.action === 'Pausa 9H');
+  // Marcou 9H mas descansou 11h ou mais → conta como 11H e não gasta reduzida.
+  const lastedElevenHours = new Set(nineHour.filter((rest) => nineHourRestCountedAsNormal(rest, days, now)));
+  const reduced = nineHour
+    .filter((rest) => !lastedElevenHours.has(rest))
     .filter((rest) => {
       const sameDayActions = days.find((d) => d.id === rest.dayId)?.actions ?? [];
       return !isFractionedNineHourRest(rest, sameDayActions);
     });
-  const normal = actionsSinceStart.filter((a) => a.action === 'Pausa 11H');
+  const normal = actionsSinceStart.filter((a) => a.action === 'Pausa 11H' || lastedElevenHours.has(a));
   const departures = actionsSinceStart.filter((a) => a.action === 'Partida');
 
   return {
@@ -273,8 +279,12 @@ export function buildWarnings(
     }
   }
 
-  // ordenação estável por gravidade
-  return out
+  return sortWarnings(out);
+}
+
+/** Ordena avisos por gravidade (mais grave primeiro), mantendo a ordem entre iguais. */
+export function sortWarnings(warnings: Warning[]): Warning[] {
+  return warnings
     .map((w, i) => ({ w, i }))
     .sort((x, y) => x.w.severity - y.w.severity || x.i - y.i)
     .map((x) => x.w);

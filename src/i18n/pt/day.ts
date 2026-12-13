@@ -49,6 +49,7 @@ export const day = {
     splitFirstPart: 'Conta como 1.ª parte do fracionado',
     splitNineHour: 'Fracionado 3+9',
     reduced: (index: number) => `Reduzida (${index} de 3)`,
+    countedAsElevenHour: 'Contou como 11H · não gasta reduzida',
     diesel: (liters: string) => `Gasóleo ${liters} L`,
     adblue: (liters: string) => `AdBlue ${liters} L`,
   },

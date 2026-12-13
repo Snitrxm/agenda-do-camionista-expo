@@ -85,3 +85,24 @@ test('Repouso de 45H às 18:30 e Partida 65h41 depois → compensação paga; 65
   const short = buildCompensations(leaveAt(65 * H), TZ, {}, fromWall(2026, 12, 4, 0, 0, 0, TZ).getTime());
   assert.equal(short.find((c) => c.id === restOf24h19.id)?.done, false);
 });
+
+test('Repouso de 45H ainda em curso que já passou das 65h41 → compensação paga, sem aviso pendente', () => {
+  const { days, restOf24h19, today } = alexandreWeek();
+  const weeklyStart = at(30, 15, 15);
+  today.actions = [...(today.actions ?? []), { ...act('Pausa 45H', weeklyStart), dayId: today.id }];
+
+  const before = weeklyStart.getTime() + 65 * H;
+  const pending = buildCompensations(days, TZ, {}, before);
+  assert.equal(pending.find((c) => c.id === restOf24h19.id)?.done, false);
+
+  const now = weeklyStart.getTime() + 71 * H + 3 * 60000;
+  const comps = buildCompensations(days, TZ, {}, now);
+  const c = comps.find((x) => x.id === restOf24h19.id);
+  assert.equal(c?.done, true);
+  assert.equal(c?.doneAt, weeklyStart.getTime() + 65 * H + 41 * 60000);
+
+  const counters = computeWeekCounters(days, TZ, now) ?? EMPTY_WEEK_COUNTERS;
+  assert.equal(buildWarnings(days, counters, TZ, comps, now).some((w) => w.id.startsWith('compensacao-')), false);
+  // o cartão do repouso continua a mostrar "Já cumpriu as 45h e a compensação"
+  assert.equal(compensationForNextWeeklyRest(comps, weeklyStart.getTime())?.id, restOf24h19.id);
+});

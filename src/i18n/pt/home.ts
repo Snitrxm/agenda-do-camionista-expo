@@ -47,6 +47,8 @@ export const home = {
   // Cartão de repouso
   restDone: 'REPOUSO CUMPRIDO',
   canStartDay: 'Já pode iniciar o dia',
+  splitRestDone: 'REPOUSO 3H+ CUMPRIDO',
+  canResumeDay: 'Já pode retomar o dia',
   restingFor: (duration: string) => `Em repouso há ${duration}`,
   inWeeklyRest: 'EM REPOUSO SEMANAL',
   inRest: 'EM REPOUSO',

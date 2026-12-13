@@ -42,6 +42,8 @@ export const home: typeof pt = {
 
   restDone: 'DESCANSO CUMPLIDO',
   canStartDay: 'Ya puede iniciar el día',
+  splitRestDone: 'DESCANSO 3H+ CUMPLIDO',
+  canResumeDay: 'Ya puede reanudar el día',
   restingFor: (duration: string) => `Descansando desde hace ${duration}`,
   inWeeklyRest: 'EN DESCANSO SEMANAL',
   inRest: 'EN DESCANSO',

@@ -13,10 +13,13 @@ import {
   ongoingWeeklyRest,
   visibleCompensations,
 } from '../../../domain/restTracking';
-import { buildWarnings, findDayInProgress, searchDays } from '../../../domain/week';
+import { documentWarnings } from '../../../domain/documentExpiry';
+import { buildWarnings, findDayInProgress, searchDays, sortWarnings } from '../../../domain/week';
+import { isoDateInTz } from '../../../lib/timezone';
 import { useNow } from '../../../hooks/useNow';
 import { useCompensationStore } from '../../../stores/compensationStore';
 import { useDaysStore } from '../../../stores/daysStore';
+import { useDocumentsStore } from '../../../stores/documentsStore';
 import { timeZoneId, useSettingsStore } from '../../../stores/settingsStore';
 
 export function useHomeData() {
@@ -27,6 +30,7 @@ export function useHomeData() {
   const weekCounters = useDaysStore((s) => s.weekCounters);
   const drivingHours = useDaysStore((s) => s.drivingHours);
   const manualCompletions = useCompensationStore((s) => s.manualCompletions);
+  const documentExpiries = useDocumentsStore((s) => s.expiries);
   const tz = timeZoneId(useSettingsStore((s) => s.timeZone));
   const now = useNow(30000);
   const nowMs = now.getTime();
@@ -35,6 +39,7 @@ export function useHomeData() {
     useDaysStore.getState().loadDays();
     useDaysStore.getState().loadDrivingHours();
     useCompensationStore.getState().load();
+    useDocumentsStore.getState().load();
   }, []);
 
   const filteredDays = useMemo(() => searchDays(days, searchQuery, tz), [days, searchQuery, tz]);
@@ -62,7 +67,7 @@ export function useHomeData() {
     searchQuery,
     weekCounters,
     drivingHours,
-    warnings: buildWarnings(days, weekCounters, tz, compensations, nowMs),
+    warnings: sortWarnings([...buildWarnings(days, weekCounters, tz, compensations, nowMs), ...documentWarnings(documentExpiries, isoDateInTz(now, tz))]),
     dayInProgress: findDayInProgress(days, tz),
     weeklyRest,
     weeklyRestCompensation,
