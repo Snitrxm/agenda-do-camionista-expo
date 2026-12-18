@@ -9,6 +9,25 @@ import { formatAppDate, parseISO } from '../lib/dateFormat';
 import { DayActionStruct, DayStruct } from '../types/models';
 import { BREAK_MINUTES, DAY_ENDING_RESTS } from './actionTypes';
 
+/**
+ * Ações do dia por ordem cronológica (hora da ação, `date`). Em empate, ou
+ * sem hora válida, mantém a ordem recebida.
+ *
+ * O backend devolve as ações pela ordem em que foram gravadas: uma ação
+ * registada mais tarde com hora anterior (ou com a hora editada) ficava fora
+ * de ordem no ecrã do dia.
+ */
+export function withActionsInOrder(day: DayStruct): DayStruct {
+  const actions = day.actions;
+  if (!actions || actions.length < 2) return day;
+  const time = (a: DayActionStruct) => parseISO(a.date)?.getTime() ?? Infinity;
+  const sorted = actions
+    .map((a, i) => ({ a, i }))
+    .sort((x, y) => time(x.a) - time(y.a) || x.i - y.i)
+    .map((x) => x.a);
+  return sorted.every((a, i) => a === actions[i]) ? day : { ...day, actions: sorted };
+}
+
 /** Primeira ação "Partida" do dia. */
 export function findDeparture(day: DayStruct): DayActionStruct | undefined {
   return day.actions?.find((a) => a.action === 'Partida');

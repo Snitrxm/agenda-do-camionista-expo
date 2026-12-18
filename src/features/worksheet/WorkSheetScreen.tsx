@@ -1,6 +1,6 @@
 /**
  * Folha de serviço: datas De / Até, matrícula e reboque, pré-visualização
- * da página 1, contadores e exportação (PDF e CSV/Excel).
+ * da página 1, contadores, exportação (PDF e CSV/Excel) e histórico de PDFs exportados.
  */
 
 import { router, useNavigation } from 'expo-router';
@@ -9,7 +9,7 @@ import { ScrollView, StyleSheet } from 'react-native';
 import { useStrings } from '../../hooks/useStrings';
 import { ToolbarButton } from '../../ui/menus';
 import { colors } from '../../ui/theme';
-import { ExportButtons, PeriodCard, PreviewCard, SyncCard, WorkSheetWarnings } from './components/WorkSheetCards';
+import { ExportButtons, ExportHistoryCard, ExportOverlapNotice, PeriodCard, PreviewCard, SyncCard, WorkSheetWarnings } from './components/WorkSheetCards';
 import { useWorkSheet } from './hooks/useWorkSheet';
 
 export function WorkSheetScreen() {
@@ -35,9 +35,11 @@ export function WorkSheetScreen() {
         selectedTruckPlate={sheet.selectedTruckPlate}
         onSelectTruck={sheet.setSelectedTruckPlate}
       />
+      <ExportOverlapNotice overlap={sheet.exportOverlap} exportedWhen={sheet.exportedWhen} />
       <WorkSheetWarnings warnings={sheet.warnings} />
       <PreviewCard rows={sheet.rows} counts={sheet.counts} />
       <ExportButtons onPdf={sheet.sharePdf} onCsv={sheet.shareCsv} disabled={sheet.error != null} />
+      <ExportHistoryCard history={sheet.exportHistory} current={sheet.currentExportRange} exportedWhen={sheet.exportedWhen} onSelect={sheet.selectExport} />
       <SyncCard lastSyncLabel={sheet.lastSyncLabel} />
     </ScrollView>
   );

@@ -104,7 +104,15 @@ function emptyRow(out: string[], cols: Col[], originX: number, y: number, height
 function rowValues(out: string[], cols: Col[], values: string[], originX: number, y: number, height: number, centered: (i: number) => boolean) {
   let x = originX;
   cols.forEach(([, w], i) => {
-    out.push(text(values[i] ?? '', x + 3, y + 4, w - 6, height - 6, { size: 9, align: centered(i) ? 'center' : 'left' }));
+    const value = values[i] ?? '';
+    const align = centered(i) ? 'center' : 'left';
+    // Dia com várias cargas/descargas: se não cabe numa linha, letra menor em duas linhas.
+    // (largura média de um carácter ≈ 0,48 do tamanho da letra)
+    if (value.length * 9 * 0.48 > w - 6) {
+      const twoLines = value.length * 7 * 0.48 > w - 6;
+      out.push(text(value, x + 3, twoLines ? y + 1 : y + 5, w - 6, twoLines ? height - 2 : height - 6, { size: 7, align, lines: 2 }));
+    }
+    else out.push(text(value, x + 3, y + 4, w - 6, height - 6, { size: 9, align }));
     x += w;
   });
 }

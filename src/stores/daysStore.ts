@@ -13,6 +13,7 @@ import { create } from 'zustand';
 import * as daysApi from '../api/days';
 import { getErrorMessage } from '../api/client';
 import { strings } from '../i18n';
+import { withActionsInOrder } from '../domain/days';
 import { computeWeekCounters, EMPTY_WEEK_COUNTERS, WeekCounters } from '../domain/week';
 import { nowISO8601 } from '../lib/dateFormat';
 import { loadDaysCache, mergeWithCache, saveDaysCache } from '../storage/daysCache';
@@ -61,7 +62,7 @@ export const useDaysStore = create<DaysState>((set, get) => ({
   drivingHours: null,
 
   hydrateFromCache: () => {
-    const cached = loadDaysCache();
+    const cached = loadDaysCache().map(withActionsInOrder);
     if (cached.length > 0) {
       set({ days: cached });
       get().refreshWeekCounters(cached);
@@ -75,7 +76,8 @@ export const useDaysStore = create<DaysState>((set, get) => ({
     const idx = days.findIndex((d) => d.id === updated.id);
     if (idx < 0) return;
     const next = [...days];
-    next[idx] = updated;
+    // Ação nova ou com a hora editada: volta à ordem cronológica.
+    next[idx] = withActionsInOrder(updated);
     set({ days: next });
     get().refreshWeekCounters(next);
     saveDaysCache(next);
@@ -108,7 +110,7 @@ export const useDaysStore = create<DaysState>((set, get) => ({
       .fetchDays()
       .then((remote) => {
         const cache = loadDaysCache();
-        const merged = mergeWithCache(remote, cache.length === 0 ? get().days : cache);
+        const merged = mergeWithCache(remote, cache.length === 0 ? get().days : cache).map(withActionsInOrder);
         set({ isLoading: false, days: merged });
         get().refreshWeekCounters(merged);
         saveDaysCache(merged);

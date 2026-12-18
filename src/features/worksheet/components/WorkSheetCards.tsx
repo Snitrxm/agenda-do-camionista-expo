@@ -1,6 +1,6 @@
 /**
  * Cartões do ecrã Folha de serviço: período, pré-visualização da página 1,
- * botões de exportação e sincronização.
+ * botões de exportação, histórico de PDFs exportados e sincronização.
  */
 
 import React from 'react';
@@ -14,6 +14,7 @@ import { Divider } from '../../../ui/primitives';
 import { colors, fontSize, shadow, text } from '../../../ui/theme';
 import { DateRange, WorkSheetCounts, WorkSheetRow } from '../worksheetModel';
 import { CompanySheet } from '../companySheet';
+import { ExportOverlap, formatExportRange, PdfExport } from '../exportHistory';
 
 const ALL_PLATES = '__all__';
 
@@ -94,6 +95,67 @@ function PlateBadge({ label, value }: { label: string; value: string }) {
     <View style={styles.plateBadge}>
       <Text style={text(fontSize.headline, '700')}>{value}</Text>
       <Text style={text(fontSize.caption2, '400', colors.textSecondary)}>{label}</Text>
+    </View>
+  );
+}
+
+/** Aviso quando o período escolhido (ou parte dele) já foi exportado em PDF. */
+export function ExportOverlapNotice({ overlap, exportedWhen }: { overlap: ExportOverlap; exportedWhen: (e: PdfExport) => string }) {
+  const t = useStrings().worksheet;
+  const message = overlap.same
+    ? t.alreadyExported(exportedWhen(overlap.same))
+    : overlap.overlapping.length > 0
+      ? t.partlyExported(overlap.overlapping.map((e) => formatExportRange(e.from, e.until)).join('; '))
+      : null;
+  if (!message) return null;
+  return (
+    <View style={styles.overlapNotice}>
+      <Icon name="exclamationmark.triangle.fill" size={fontSize.subheadline} color={colors.warningText} />
+      <Text style={[text(fontSize.subheadline, '600', colors.warningText), styles.flex]}>{message}</Text>
+    </View>
+  );
+}
+
+/** Lista dos PDFs exportados (o mais recente primeiro); tocar num volta a escolher esse período. */
+export function ExportHistoryCard({
+  history,
+  current,
+  exportedWhen,
+  onSelect,
+}: {
+  history: PdfExport[];
+  current: { from: string; until: string };
+  exportedWhen: (e: PdfExport) => string;
+  onSelect: (e: PdfExport) => void;
+}) {
+  const t = useStrings().worksheet;
+  return (
+    <View style={[styles.panel, styles.gap8]}>
+      <Text style={text(fontSize.caption, '600', colors.textSecondary)}>{t.exportHistoryTitle}</Text>
+      {history.length === 0 ? (
+        <Text style={styles.emptyRows}>{t.noExports}</Text>
+      ) : (
+        <>
+          <Text style={text(fontSize.caption, '400', colors.textSecondary)}>{t.exportHistoryHint}</Text>
+          {history.map((e) => {
+            const selected = e.from === current.from && e.until === current.until;
+            return (
+              <React.Fragment key={e.id}>
+                <Divider />
+                <Pressable onPress={() => onSelect(e)} style={({ pressed }) => [styles.historyRow, selected && styles.historyRowSelected, { opacity: pressed ? 0.6 : 1 }]}>
+                  <Icon name="doc.text" size={fontSize.subheadline} color={colors.primary} />
+                  <View style={[styles.flex, styles.gap2]}>
+                    <Text style={text(fontSize.subheadline, '600')}>{formatExportRange(e.from, e.until)}</Text>
+                    <Text style={text(fontSize.caption, '400', colors.textSecondary)}>
+                      {[e.plate, t.exportedAt(exportedWhen(e))].filter(Boolean).join(' · ')}
+                    </Text>
+                  </View>
+                </Pressable>
+              </React.Fragment>
+            );
+          })}
+        </>
+      )}
     </View>
   );
 }
@@ -285,6 +347,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(67,145,138,0.25)',
   },
+  overlapNotice: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: colors.warningBg },
+  historyRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 4, borderRadius: 8 },
+  historyRowSelected: { backgroundColor: 'rgba(14,148,136,0.1)' },
   syncRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   offlineNote: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, backgroundColor: 'rgba(255,204,0,0.1)', borderRadius: 8 },
 });

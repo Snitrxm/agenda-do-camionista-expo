@@ -152,76 +152,27 @@ let rowSeq = 0;
 /** km do dia: `null` quando não foi registado (vazio ou 0, que é o que o formulário grava quando vazio). */
 const dayKm = (km: number | null | undefined): number | null => (km == null || km === 0 ? null : km);
 
-/** Uma ação com o dia (registo) a que pertence, para ordenar e associar. */
-interface DatedAction {
-  action: DayActionStruct;
-  dayId: string;
-  time: number;
-}
-
 /**
- * Associa cada Descarga ao seu Carregamento, percorrendo TODAS as ações de
- * TODOS os dias por ordem de hora (a carga pode ter sido noutro dia, semana
- * ou mês, fora do período da folha).
+ * A cisterna vai vazia num dia só de condução? Decide pela carga ou descarga
+ * mais próxima, em TODOS os dias (pode ser fora do período da folha):
+ * - a seguinte é uma Descarga → ia carregada; um Carregamento → ia vazia;
+ * - sem nenhuma a seguir, a anterior: Carregamento → carregada; Descarga ou nada → vazia.
  *
- * Carregamento correspondente: o mais recente por descarregar do mesmo
- * cliente (sem contar maiúsculas nem espaços); se a Descarga não tiver
- * cliente, ou nenhum coincidir, o mais recente por descarregar (o que está
- * na cisterna — cargas antigas sem descarga registada não "roubam" a
- * descarga). Sem nenhum por descarregar (descarga dividida por dois
- * sítios), o último descarregado.
- *
- * @returns `loadFor`: id da Descarga → Carregamento;
- *          `unloadedOnDay`: id do Carregamento → id do dia em que foi descarregado.
+ * Olha primeiro para a seguinte porque uma descarga esquecida (não registada)
+ * deixava a cisterna "carregada" para sempre.
  */
-function matchUnloadsToLoads(allDays: DayStruct[]) {
-  const timeline: DatedAction[] = allDays
-    .flatMap((d) => (d.actions ?? []).map((action) => ({ action, dayId: d.id, time: parseISO(action.date)?.getTime() ?? -Infinity })))
-    .map((x, i) => ({ x, i }))
-    .sort((a, b) => a.x.time - b.x.time || a.i - b.i)
-    .map((y) => y.x);
-
-  const pending: DatedAction[] = [];
-  const loadFor = new Map<string, DayActionStruct>();
-  const unloadedOnDay = new Map<string, string>();
-  const unloadedAt = new Map<string, number>();
-  const loads: DatedAction[] = [];
-  // Última carga descarregada: uma 2.ª descarga sem carga por descarregar é da mesma carga.
-  let lastLoad: DayActionStruct | null = null;
-
-  for (const item of timeline) {
-    if (item.action.action === 'Carregamento') {
-      pending.push(item);
-      loads.push(item);
-    } else if (item.action.action === 'Descarga') {
-      const client = sameName(item.action.cliente);
-      // A carga mais recente por descarregar do mesmo cliente (sem diferenças de
-      // maiúsculas/espaços); senão a mais recente por descarregar. A mais recente
-      // é a que está na cisterna: cargas antigas sem descarga registada ficam de fora.
-      let idx = client ? lastIndex(pending, (p) => sameName(p.action.cliente ?? p.action.empresaLocal) === client) : -1;
-      if (idx < 0) idx = pending.length - 1;
-      if (idx >= 0) {
-        const [load] = pending.splice(idx, 1);
-        loadFor.set(item.action.id, load.action);
-        unloadedOnDay.set(load.action.id, item.dayId);
-        unloadedAt.set(load.action.id, item.time);
-        lastLoad = load.action;
-      } else if (lastLoad) {
-        loadFor.set(item.action.id, lastLoad);
-      }
-    }
-  }
-  /**
-   * Carga na cisterna em `time`: a última carregada antes, se ainda não foi
-   * descarregada; `null` se a cisterna está vazia (a última já foi descarregada).
-   */
-  const loadInTankAt = (time: number): DayActionStruct | null => {
-    const last = lastIndex(loads, (l) => l.time < time);
-    if (last < 0) return null;
-    const unload = unloadedAt.get(loads[last].action.id);
-    return unload == null || unload >= time ? loads[last].action : null;
+function emptyTankChecker(allDays: DayStruct[]) {
+  const events = allDays
+    .flatMap((d) => d.actions ?? [])
+    .filter((a) => a.action === 'Carregamento' || a.action === 'Descarga')
+    .map((a) => ({ action: a.action, time: parseISO(a.date)?.getTime() ?? -Infinity }))
+    .sort((x, y) => x.time - y.time);
+  return (dayStart: number, dayEnd: number): boolean => {
+    const next = events.find((e) => e.time > dayEnd);
+    if (next) return next.action === 'Carregamento';
+    const prev = lastIndex(events, (e) => e.time < dayStart);
+    return prev < 0 || events[prev].action === 'Descarga';
   };
-  return { loadFor, unloadedOnDay, loadInTankAt };
 }
 
 /** Local de carga num dia só de condução com a cisterna vazia (texto do PDF, sempre em português). */
@@ -232,92 +183,59 @@ function lastIndex<T>(list: T[], pred: (x: T) => boolean): number {
   return -1;
 }
 
-const sameName = (s?: string | null) => (s ?? '').trim().toLocaleLowerCase('pt');
 
 /**
  * Linhas da folha de serviço para os dias do período (já filtrados).
  *
- * Cada dia mostra o que aconteceu nesse dia, por ordem de hora:
- * - cada **Descarga** dá uma linha; o cliente e o local de carga vêm do
- *   Carregamento correspondente (procurado em `allDays`, ver `matchUnloadsToLoads`);
- * - cada **Carregamento** ainda por descarregar no fim do seu dia dá uma
- *   linha nesse dia, com local de descarga "–" e sem quantidade;
- * - um dia sem cargas nem descargas (só condução) dá uma linha com a carga
- *   que vai na cisterna (cliente e local de carga, descarga "–"), ou
- *   "Em vazio" se a cisterna está vazia.
+ * Uma linha por ação (pedido do motorista): cada **Carregamento** e cada
+ * **Descarga** do dia tem a sua linha, por ordem de hora, e o dia repete-se
+ * em cada uma, para não haver confusão com a ordem das ações:
+ * - Carregamento → cliente e local de carga (descarga "–");
+ * - Descarga → local de descarga e quantidade (L ou kg); sem cliente nem local de carga.
  *
- * Km (sempre os do dia, nunca os das ações): com uma linha, os dois km
- * nessa linha; com várias, km iniciais só na 1.ª e km finais só na última.
+ * Nada vem de outros dias. Um dia sem cargas nem descargas (só condução)
+ * dá uma linha com "–", ou "Em vazio" se a cisterna está vazia.
  *
- * @param allDays todos os dias do utilizador (histórico para associar cargas)
+ * Km sempre os do dia (nunca os das ações): km iniciais na 1.ª linha do dia
+ * e km finais na última (com uma só linha, os dois nela).
+ *
+ * @param allDays todos os dias do utilizador (para saber se a cisterna vai vazia, ver `emptyTankChecker`)
  */
 export function buildRows(daysFiltered: DayStruct[], tz: string, allDays: DayStruct[] = daysFiltered): WorkSheetRow[] {
-  const { loadFor, unloadedOnDay, loadInTankAt } = matchUnloadsToLoads(allDays);
+  const isEmptyTank = emptyTankChecker(allDays);
   const rows: WorkSheetRow[] = [];
 
   for (const day of daysFiltered) {
     const dayDate = parseISO(day.date) ?? new Date();
-    const dayNum = partsInTz(dayDate, tz).day;
-    const mk = (r: Omit<WorkSheetRow, 'id' | 'dayNumber' | 'dayDate'>): WorkSheetRow => ({
+    const dayNumber = partsInTz(dayDate, tz).day;
+    const actions = byDate(day.actions ?? []);
+    const row = (r: Pick<WorkSheetRow, 'cliente' | 'quantidadeText' | 'localCarga' | 'localDescarga'>): WorkSheetRow => ({
       id: `r${rowSeq++}`,
-      dayNumber: dayNum,
+      dayNumber,
       dayDate,
       ...r,
+      cargaDescargaText: r.localCarga === EMPTY_TANK ? EMPTY_TANK : `${r.localCarga ?? '–'} → ${r.localDescarga ?? '–'}`,
+      kmInicial: null,
+      kmFinal: null,
     });
 
     const dayRows: WorkSheetRow[] = [];
-    for (const action of byDate(day.actions ?? [])) {
-      if (action.action === 'Descarga') {
-        const load = loadFor.get(action.id) ?? null;
-        dayRows.push(
-          mk({
-            cliente: load?.cliente ?? load?.empresaLocal ?? action.cliente ?? action.empresaLocal ?? null,
-            quantidadeText: quantidadeText(action),
-            localCarga: localText(load),
-            localDescarga: localText(action),
-            cargaDescargaText: `${localText(load) ?? '–'} → ${localText(action) ?? '–'}`,
-            kmInicial: null,
-            kmFinal: null,
-          })
-        );
-      } else if (action.action === 'Carregamento' && unloadedOnDay.get(action.id) !== day.id) {
-        // Ainda não descarregado no fim deste dia.
-        dayRows.push(
-          mk({
-            cliente: action.cliente ?? action.empresaLocal ?? null,
-            quantidadeText: null,
-            localCarga: localText(action),
-            localDescarga: null,
-            cargaDescargaText: `${localText(action) ?? '–'} → –`,
-            kmInicial: null,
-            kmFinal: null,
-          })
-        );
+    for (const a of actions) {
+      if (a.action === 'Carregamento') {
+        dayRows.push(row({ cliente: a.cliente ?? a.empresaLocal ?? null, quantidadeText: null, localCarga: localText(a), localDescarga: null }));
+      } else if (a.action === 'Descarga') {
+        dayRows.push(row({ cliente: null, quantidadeText: quantidadeText(a), localCarga: null, localDescarga: localText(a) }));
       }
     }
-
-    const departureKm = dayKm(day.departureKm);
-    const arriveKm = dayKm(day.arriveKm);
     if (dayRows.length === 0) {
-      // Dia só de condução: repete a carga que vai na cisterna (por descarregar)
-      // ou "Em vazio", para a linha não ficar em branco.
-      const times = (day.actions ?? []).map((a) => parseISO(a.date)?.getTime()).filter((t): t is number => t != null);
-      const inTank = loadInTankAt(times.length ? Math.min(...times) : dayDate.getTime());
-      dayRows.push(
-        mk({
-          cliente: inTank ? inTank.cliente ?? inTank.empresaLocal ?? null : null,
-          quantidadeText: null,
-          localCarga: inTank ? localText(inTank) : EMPTY_TANK,
-          localDescarga: null,
-          cargaDescargaText: inTank ? `${localText(inTank) ?? '–'} → –` : EMPTY_TANK,
-          kmInicial: departureKm,
-          kmFinal: arriveKm,
-        })
-      );
-    } else {
-      dayRows[0] = { ...dayRows[0], kmInicial: departureKm };
-      dayRows[dayRows.length - 1] = { ...dayRows[dayRows.length - 1], kmFinal: arriveKm };
+      // Dia só de condução.
+      const times = actions.map((a) => parseISO(a.date)?.getTime()).filter((t): t is number => t != null);
+      const start = times.length ? Math.min(...times) : dayDate.getTime();
+      const end = times.length ? Math.max(...times) : dayDate.getTime();
+      dayRows.push(row({ cliente: null, quantidadeText: null, localCarga: isEmptyTank(start, end) ? EMPTY_TANK : null, localDescarga: null }));
     }
+    dayRows[0].kmInicial = dayKm(day.departureKm);
+    dayRows[dayRows.length - 1].kmFinal = dayKm(day.arriveKm);
     rows.push(...dayRows);
   }
   return rows;
@@ -327,10 +245,11 @@ export function buildRows(daysFiltered: DayStruct[], tz: string, allDays: DayStr
 export interface SheetCells {
   day: string;
   client: string;
+  /** "–" sem Carregamento nesse dia ("Em vazio" num dia só de condução com a cisterna vazia) */
   loadPlace: string;
-  /** "–" quando a carga ainda não foi descarregada */
+  /** "–" sem Descarga nesse dia */
   unloadPlace: string;
-  /** quantidade descarregada ("25 000 L"); "–" quando a carga ainda não foi descarregada */
+  /** quantidade descarregada nesse dia ("25 000 L"); "–" sem Descarga */
   unloaded: string;
   kmStart: string;
   kmEnd: string;
@@ -341,9 +260,9 @@ export function sheetCells(r: WorkSheetRow): SheetCells {
   return {
     day: String(r.dayNumber),
     client: r.cliente ?? '',
-    loadPlace: r.localCarga ?? '',
-    unloadPlace: r.localDescarga ?? (r.localCarga ? '–' : ''),
-    unloaded: r.quantidadeText ?? (r.localCarga ? '–' : ''),
+    loadPlace: r.localCarga ?? '–',
+    unloadPlace: r.localDescarga ?? '–',
+    unloaded: r.quantidadeText ?? '–',
     kmStart: r.kmInicial != null ? formatInteger(r.kmInicial) : '–',
     kmEnd: r.kmFinal != null ? formatInteger(r.kmFinal) : '–',
   };

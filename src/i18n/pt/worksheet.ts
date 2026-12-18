@@ -23,4 +23,15 @@ export const worksheet = {
   todayAt: (time: string) => `hoje às ${time}`,
   offlineNote: 'Sem rede, a app continua a funcionar. As ações ficam no telemóvel e são enviadas quando houver internet.',
   missingFinalKm: (day: number) => `Falta o km final do dia ${day}`,
+  exportHistoryTitle: 'PDFS EXPORTADOS',
+  noExports: 'Ainda não exportou nenhum PDF.',
+  exportHistoryHint: 'Toque num período para o voltar a escolher.',
+  /** padrão da data/hora de exportação ("16/12/2026 às 09:12") */
+  exportedWhenPattern: "dd/MM/yyyy 'às' HH:mm",
+  exportedAt: (when: string) => `Exportado a ${when}`,
+  alreadyExported: (when: string) => `Este período já foi exportado a ${when}.`,
+  partlyExported: (ranges: string) => `Parte deste período já foi exportada: ${ranges}.`,
+  exportAgainTitle: 'Período já exportado',
+  exportAgainMessage: (range: string, when: string) => `O PDF de ${range} já foi exportado a ${when}. Quer exportar outra vez?`,
+  exportAgain: 'Exportar outra vez',
 };

@@ -62,6 +62,7 @@ features/<nome>/
 | `authStore` | token e utilizador (só em memória) |
 | `compensationStore` | compensações marcadas como "Feita" (persistido) |
 | `documentsStore` | validade das cartas A, B, C, C+E, D e T, CAM, tacógrafo e ADR (conta + cópia local por utilizador) |
+| `worksheetExportsStore` | histórico de PDFs da folha de serviço exportados (só no telemóvel, por utilizador) |
 
 Regra: **todas as alterações a um dia passam por `daysStore`**
 (`updateDay`, `addAction`, `replaceAction`, `removeAction`), que recalcula
